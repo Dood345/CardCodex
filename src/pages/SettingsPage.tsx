@@ -7,6 +7,7 @@ import { PAGE_LAYOUTS } from '@/scanner/page';
 import { clearCollection, exportCollection, importCollection } from '@/data/collection';
 import { importDecks } from '@/data/decks';
 import { clearImageCache, imageCacheStats } from '@/data/imageCache';
+import { clearPrices, downloadPrices, formatAsOf, refreshPrices, usePriceState } from '@/data/prices';
 import { isScrydexImage, YGOPRODECK_IMAGES } from '@/data/types';
 import { GAMES } from '@/games';
 import { aboutRecommender } from '@/recommend/about';
@@ -30,6 +31,10 @@ export default function SettingsPage() {
   const [imageBase, setImageBase] = useState(settings.ygoImageBase);
   const [cache, setCache] = useState<{ count: number; bytes: number } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const priceState = usePriceState(game.id);
+  useEffect(() => {
+    if (settings.showPrices) void refreshPrices(game.id);
+  }, [game.id, settings.showPrices]);
 
   // Pokémon cards whose picture comes from Scrydex (the ones TCGdex has none of); they share the image store with Yu-Gi-Oh!.
   const scrydexCount = useMemo(() => (game.id === 'pokemon' ? index.catalog.cards.filter((c) => isScrydexImage(c.img)).length : 0), [game.id, index]);
@@ -279,6 +284,62 @@ export default function SettingsPage() {
             </div>
           </section>
         )}
+
+        <section className="settings-section">
+          <h2>Card values</h2>
+          <label className="setting-row">
+            <span>
+              Show estimated values
+              <small className="setting-note">On a card's page, in your collection and as a sort order in a set.</small>
+            </span>
+            <input
+              type="checkbox"
+              checked={settings.showPrices}
+              onChange={(e) => {
+                update({ showPrices: e.target.checked });
+                if (!e.target.checked) void clearPrices();
+              }}
+            />
+          </label>
+          {settings.showPrices && (
+            <>
+              <p className="hint" data-prices-status>
+                {priceState.stored
+                  ? `${game.short} prices of ${formatAsOf(priceState.stored.file.asOf)}: ${Object.keys(priceState.stored.file.cards).length.toLocaleString()} cards. ${priceState.stored.file.source}.`
+                  : priceState.status === 'loading'
+                    ? 'Downloading the price list…'
+                    : priceState.status === 'error'
+                      ? 'The price list could not be downloaded. Values appear once it has been.'
+                      : 'No price list on this device yet.'}
+              </p>
+              <div className="btn-row">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={priceState.status === 'loading'}
+                  onClick={() => {
+                    void downloadPrices(game.id).then((ok) => showToast(ok ? 'Prices updated' : 'Could not download the price list'));
+                  }}
+                >
+                  {priceState.status === 'loading' ? 'Updating…' : 'Update now'}
+                </button>
+              </div>
+            </>
+          )}
+          <p className="hint">
+            A value is what a near-mint copy has sold for lately on TCGplayer, in US dollars: an estimate, a day old at best, and not what a
+            shop would pay you. The app downloads one price list a day from the CardCodex repository on GitHub and asks no marketplace
+            anything; your collection never leaves this device. Prices by way of{' '}
+            <a href="https://tcgcsv.com" target="_blank" rel="noreferrer">
+              TCGCSV
+            </a>{' '}
+            (Pokémon, Yu-Gi-Oh!) and{' '}
+            <a href="https://scryfall.com" target="_blank" rel="noreferrer">
+              Scryfall
+            </a>{' '}
+            (Magic).
+          </p>
+        </section>
 
         <section className="settings-section">
           <h2>Backup</h2>

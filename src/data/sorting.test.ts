@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionEntry } from './db';
-import { asListSort, sortCards, sortList } from './sorting';
+import { asCardSort, asListSort, sortByValue, sortCards, sortList } from './sorting';
 import type { CatalogCard } from './types';
 
 const species = [
@@ -78,5 +78,19 @@ describe('asListSort', () => {
     expect(asListSort('natural')).toBe('natural');
     expect(asListSort('size')).toBe('natural');
     expect(asListSort(undefined)).toBe('natural');
+  });
+});
+
+describe('sorting by value', () => {
+  it('puts the dearest first and the cards without a price last, in the order they came', () => {
+    const cents: Record<string, number> = { a: 30, c: 1250, d: 30 };
+    expect(sortByValue(['a', 'b', 'c', 'd', 'e'], (id) => cents[id])).toEqual(['c', 'a', 'd', 'b', 'e']);
+  });
+
+  it('is only a choice while there are prices', () => {
+    expect(asCardSort('value', true)).toBe('value');
+    expect(asCardSort('value', false)).toBe('natural');
+    expect(asCardSort('owned', false)).toBe('owned');
+    expect(asCardSort('size', true)).toBe('natural');
   });
 });

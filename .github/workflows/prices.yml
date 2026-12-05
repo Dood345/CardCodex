@@ -1,0 +1,71 @@
+name: Prices
+
+# Builds the day's price files (scripts/build-prices.mjs) and publishes them on the `prices` branch,
+# where the app downloads them (src/data/prices.ts). The branch holds only the latest files: it is
+# rewritten as a single commit every run, so its history does not grow.
+#
+# TCGCSV refreshes around 20:00 UTC and Scryfall's bulk data in the evening UTC, so the run is a while
+# after both. GitHub pauses a scheduled workflow after 60 days without a commit to the repository;
+# "Run workflow" on the Actions tab starts it again.
+
+on:
+  schedule:
+    - cron: "40 21 * * *"
+  workflow_dispatch:
+  # A change to the builder is published at once, not a day later.
+  push:
+    branches: ["main", "price-estimates"]
+    paths:
+      - "scripts/build-prices.mjs"
+      - "scripts/price-sources.mjs"
+      - "src/prices/**"
+      - ".github/workflows/prices.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: prices
+  cancel-in-progress: false
+
+jobs:
+  prices:
+    name: Build and publish price files
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # The TCGplayer product lists change rarely: keeping them halves what is asked of TCGCSV each day.
+      - uses: actions/cache@v4
+        with:
+          path: scripts/.cache/prices/tcgcsv
+          key: tcgcsv-${{ github.run_id }}
+          restore-keys: tcgcsv-
+      # Yesterday's files first: a game whose source fails today keeps them.
+      - name: Fetch the published files
+        run: |
+          mkdir -p out
+          if git fetch --depth 1 origin prices 2>/dev/null; then
+            git archive FETCH_HEAD | tar -x -C out
+          fi
+      - name: Build
+        id: build
+        continue-on-error: true
+        run: node scripts/build-prices.mjs --out out
+      - name: Publish
+        run: |
+          test -f out/index.json
+          ls out/*.json | grep -v index.json
+          cd out
+          git init -q -b prices
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Prices of $(date -u +%Y-%m-%d)"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" prices
+      - name: Fail when a game could not be built
+        if: steps.build.outcome == 'failure'
+        run: exit 1

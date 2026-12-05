@@ -471,8 +471,9 @@ textarea:focus {
   scrollbar-width: none;
 }
 .stat {
-  flex: 1;
-  min-width: 64px;
+  /* As wide as its number needs (a value reads "$2,583"), and no narrower than a short one looks right. */
+  flex: 1 0 auto;
+  min-width: 52px;
   background: var(--bg-elev);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -3110,4 +3111,75 @@ textarea:focus {
 .swatch.active {
   border-color: var(--bg-elev);
   outline-color: var(--fg);
+}
+
+/* ===== Card values ===== */
+.value-panel {
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.value-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.value-date {
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.value-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.value-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 14px;
+}
+.value-finish {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.value-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.value-none {
+  font-size: 14px;
+  color: var(--fg-muted);
+}
+.value-more {
+  align-self: flex-start;
+}
+.value-owned {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 14px;
+}
+.value-counted {
+  display: block;
+  font-size: 12px;
+  color: var(--fg-muted);
+  margin-top: 2px;
+}
+.value-note {
+  padding: 0 12px;
+}
+.value-more-row {
+  padding: 12px;
+  justify-content: center;
 }

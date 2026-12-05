@@ -124,6 +124,38 @@ The builders reuse the raw downloads in `scripts/.cache/` (gitignored); pass `--
 `npm run catalog -- --no-cache`) to pick up new sets. `builtAt` changes on every run: when it is the
 only diff, `git checkout -- public/data` instead of committing (that restores the manifest below too).
 
+## build-prices.mjs + price-sources.mjs
+
+`npm run prices` builds the day's price files: `pokemon.json`, `ygo.json`, `mtg.json`, `index.json` and
+a `README.md`, by default into `scripts/.cache/prices/out/` (`--out <dir>` for another place,
+`--game mtg` for one game). They are not part of the app and nothing is written under `public/`:
+`.github/workflows/prices.yml` runs this every day and publishes the output on the `prices` branch,
+which is where the app downloads them (`src/data/prices.ts`).
+
+A file maps a card id (without the game's prefix) to `[label, cents, label, cents…]`: one price per
+finish, in US cents, under a label from the file's own table (`src/prices/format.ts`). The first
+price listed is what a copy of unknown finish is counted at, so the build lists the plain one first.
+
+| Game | Prices from | Matched by |
+| --- | --- | --- |
+| Pokémon | TCGCSV, TCGplayer category 3 | the TCGplayer product numbers in TCGdex's source repository (one archive, read in memory); else collector number + name inside the TCGplayer set TCGdex names for the set, its parent set for a gallery subset, or a set from `POKEMON_EXTRA_GROUPS` |
+| Yu-Gi-Oh! | TCGCSV, TCGplayer category 2 | the printed code (`LOB-EN001`) + name; one finish per rarity and edition, cheapest first |
+| Magic | the `prices` of Scryfall's "default cards" bulk file | set + collector number, for the cards the catalog keeps |
+
+The joins are in `src/prices/build.ts` (pure, unit-tested in `build.test.ts`); the downloads in
+`price-sources.mjs`. What is asked of TCGCSV follows its rules (https://tcgcsv.com/docs): a
+User-Agent that names this project, 120 ms between requests, about 900 requests a run (a set's
+product list is stored under `scripts/.cache/prices/tcgcsv/` and downloaded again only when its price
+list names a product it does not have; the first run is about 1,800), and never from the app itself.
+
+    npm run prices                       # all three games, fresh downloads
+    npm run prices -- --game pokemon     # one game
+    npm run prices -- --offline          # reuse the last downloads (working on a join)
+
+The run prints, per game, how many cards got a price and which sets have the most without one, and
+exits 1 when a game fell under its floor (90 % Pokémon, 75 % Yu-Gi-Oh!, 80 % Magic) or its source
+failed; the other games are still written.
+
 ## data-manifest.mjs
 
 Writes `public/data/manifest.json`: for each of `catalog.json`, `species.json`, `ygo/catalog.json`,

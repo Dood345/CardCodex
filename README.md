@@ -34,9 +34,14 @@ with Capacitor. Your collection lives only on your device.
 - **Card page** – large art, set, number, rarity, energy type, HP, stage, linked Pokédex entries,
   per-card copy count with optional variant breakdown (normal / holo / reverse / other), wishlist
   flag, free-text note, and every other printing of the same card.
-- **Collection** – totals (cards, unique, species, sets, wanted), owned cards grouped by set, and a
+- **Collection** – totals (cards, unique, value, species, sets, wanted), owned cards grouped by set, and a
   wishlist tab. Export / import a JSON backup of your cards and decks from Settings (on Android the
   export lands in the Downloads folder).
+- **Card values** – an estimate of what a card sells for, in all three games: on the card's page
+  (one price per finish: normal, holofoil, reverse holo, foil, a Yu-Gi-Oh! rarity or first edition),
+  as the collection's total with a **Value** view that lists your cards dearest first, and as a sort
+  order in a set. The numbers are TCGplayer market prices, refreshed once a day; the app shows the
+  day they are from. See *Card values* under *Data* for where they come from and what they are not.
 - **Scan** – frame one card and tap the shutter: a full-resolution photo is read on the device (the
   card name, HP and the printed number/set code against the catalog, and the picture against the
   artwork table) and the best match is listed with its alternatives, each one tap to add; the next
@@ -279,6 +284,35 @@ npm run hashes:ygo
 
 See [`scripts/README.md`](scripts/README.md) for details.
 
+### Card values
+
+The prices are not part of the app: they change daily, so they are built once a day and downloaded.
+
+- **Built** by `npm run prices` (`scripts/build-prices.mjs`) in a scheduled GitHub Actions job
+  (`.github/workflows/prices.yml`, 21:40 UTC), which publishes `pokemon.json`, `ygo.json` and
+  `mtg.json` on this repository's `prices` branch. The branch holds only the latest files (about
+  0.9 MB gzipped together) and is rewritten every run.
+- **Read** by the app from `raw.githubusercontent.com` at most every six hours while *Show estimated
+  values* is on (Settings → Card values), and kept on the device, so values show offline with the day
+  they are from. That one static file is the only request: the app asks no marketplace anything and
+  sends nothing about your collection.
+- **Sources**: TCGplayer's market price (an average of recent sales of near-mint copies, in US
+  dollars), as republished daily by [TCGCSV](https://tcgcsv.com) for Pokémon and Yu-Gi-Oh! and carried
+  in [Scryfall](https://scryfall.com)'s daily bulk data for Magic. Pokémon cards are matched to
+  TCGplayer's products with the numbers in [TCGdex](https://tcgdex.dev)'s source repository, else by
+  collector number and name; Yu-Gi-Oh! printings by their printed code. On 2026-12-05 that priced
+  99.3 % of the Pokémon cards, 96.4 % of the Yu-Gi-Oh! printings and 92.1 % of the Magic printings
+  (tokens, art cards and foreign-only printings are most of the rest).
+- **What a value is not**: it is an estimate, a day old at best. It knows nothing of a card's
+  condition or grading, it is not what a shop would pay, and a card that rarely sells can carry an
+  odd number. A copy whose finish is not recorded is counted as the plain one (normal before
+  holofoil, unlimited before first edition, the cheapest Yu-Gi-Oh! rarity); *Track variants* on a
+  card's page says which copies are holo or reverse holo.
+- **Upkeep**: the job fails loudly when a source or a match breaks (less than 90 % / 75 % / 80 % of
+  a catalog priced), and a game whose source fails keeps yesterday's file. GitHub pauses scheduled
+  jobs after 60 days without a commit; *Run workflow* on the Actions tab starts it again. A fork
+  publishes its own files by changing `PRICES_BASE` in `src/data/prices.ts`.
+
 ### How a rebuilt catalog reaches users
 
 Both builders also write `public/data/manifest.json` (regenerate it on its own with
@@ -403,6 +437,8 @@ Pokédex data and sprites:
 [PokéAPI](https://pokeapi.co). Yu-Gi-Oh! card data and images: [YGOPRODeck](https://ygoprodeck.com).
 Magic: The Gathering card data and images: [Scryfall](https://scryfall.com); CardCodex is not
 produced by or endorsed by Scryfall.
+Card values: TCGplayer market prices by way of [TCGCSV](https://tcgcsv.com) (Pokémon, Yu-Gi-Oh!) and
+Scryfall (Magic); CardCodex is not affiliated with TCGplayer or TCGCSV.
 Pokémon and Pokémon character names are trademarks of Nintendo, Creatures Inc. and GAME FREAK; Pokémon
 card images are © The Pokémon Company. Yu-Gi-Oh! is a trademark of Konami; Yu-Gi-Oh! card images and
 text are © Konami Digital Entertainment / 4K Media. CardCodex is an independent fan project and is not
