@@ -19,6 +19,7 @@
  * lines; `createMatcher` in ./index.tsx is the one place to swap it in.
  */
 import { normalizeText } from '@/data/normalize';
+import { printingRank } from '@/data/catalog';
 import type { Catalog, CatalogCard, CatalogSet } from '@/data/types';
 import type { Box, RecognizedLine, ScanAlternative, ScanCandidate, ScanMatcher } from '@/scanner/types';
 
@@ -39,7 +40,7 @@ function union(boxes: Box[]): Box {
 export function createMtgMatcher(catalog: Catalog): ScanMatcher {
   const setById = new Map<string, CatalogSet>(catalog.sets.map((s) => [s.id, s]));
   const cardById = new Map<string, CatalogCard>();
-  /** Normalised name (whole name and each face of "A // B") → printings, newest set first. */
+  /** Normalised name (whole name and each face of "A // B") → printings: game cards before extras that share the name, then newest set first. */
   const byName = new Map<string, CatalogCard[]>();
   const recency = (c: CatalogCard) => setById.get(c.set)?.releaseDate ?? '';
   for (const card of catalog.cards) {
@@ -51,7 +52,9 @@ export function createMtgMatcher(catalog: Catalog): ScanMatcher {
       else byName.set(n, [card]);
     }
   }
-  for (const list of byName.values()) list.sort((a, b) => (recency(a) < recency(b) ? 1 : recency(a) > recency(b) ? -1 : 0));
+  for (const list of byName.values()) {
+    list.sort((a, b) => printingRank(a) - printingRank(b) || (recency(a) < recency(b) ? 1 : recency(a) > recency(b) ? -1 : 0));
+  }
 
   const withSet = (card: CatalogCard) => {
     const set = setById.get(card.set);

@@ -5,7 +5,7 @@
  * public/data/: every English Pokémon TCG card (source: TCGdex) plus the
  * National Pokédex species list (source: PokéAPI), and every Yu-Gi-Oh! TCG
  * printing (source: YGOPRODeck, see src/games/ygo/catalog.ts), and every
- * English paper Magic: The Gathering printing (source: Scryfall, see
+ * paper Magic: The Gathering printing (source: Scryfall, see
  * src/games/mtg/catalog.ts). One shape serves every game; game-specific
  * fields are optional.
  *
@@ -126,6 +126,16 @@ export interface CatalogCard {
   dfn?: string;
   /** Illustrator of this printing. */
   artist?: string;
+  /** What the card is when it is not a card a deck is built from: "Token", "Emblem", "Art card", "Vanguard", "Plane", "Scheme", "Insert"… Its `cat` is "Other". */
+  kind?: string;
+  /** An oversized printing (Vanguard, planes, schemes, oversized commanders): it cannot go in a deck. */
+  big?: true;
+  /** A printing from a commemorative set (World Championship decks, Collectors' Edition, 30th Anniversary Edition): not tournament legal. */
+  memo?: true;
+  /** Language of a printing that is not English ("Japanese"). The name stays the English one. */
+  lang?: string;
+  /** The source has no picture of this printing: the app draws its placeholder instead of asking for one. */
+  noimg?: true;
 }
 
 export interface Species {
@@ -213,12 +223,12 @@ export type ImageQuality = 'low' | 'high';
 
 /** URL of a card's image, or undefined when the catalog has none. */
 export function cardImageUrl(
-  card: Pick<CatalogCard, 'img' | 'set' | 'num' | 'pc' | 'sid'>,
+  card: Pick<CatalogCard, 'img' | 'set' | 'num' | 'pc' | 'sid' | 'noimg'>,
   series: string,
   quality: ImageQuality = 'low',
 ): string | undefined {
   if (card.pc !== undefined) return ygoImageUrl(card.pc, quality);
-  if (card.sid) return scryfallImageUrl(card.sid, quality);
+  if (card.sid) return card.noimg ? undefined : scryfallImageUrl(card.sid, quality);
   if (!card.img) return undefined;
   if (isScrydexImage(card.img)) return `${card.img}/${quality === 'high' ? 'large' : 'small'}`;
   const base = card.img === true ? `${TCGDEX_ASSETS}/${series}/${card.set}/${card.num}` : card.img;

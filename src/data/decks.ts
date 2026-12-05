@@ -321,7 +321,7 @@ export function overLimit(rules: DeckRules, cards: readonly DeckCard[], index: C
  */
 export function unlimitedTwin(rules: DeckRules, name: string, index: CatalogIndex, collection: CollectionMap): CatalogCard | undefined {
   const twins = (index.cardsByName.get(normalizeText(name)) ?? []).filter((c) => c.name === name && !Number.isFinite(rules.copyLimit(c)));
-  return twins.find((c) => (collection.get(c.id)?.qty ?? 0) > 0) ?? twins.find((c) => c.img || c.pc !== undefined || c.sid) ?? twins[0];
+  return twins.find((c) => (collection.get(c.id)?.qty ?? 0) > 0) ?? twins.find((c) => c.img || c.pc !== undefined || (c.sid && !c.noimg)) ?? twins[0];
 }
 
 /** `cards` with every line of the printings `from` turned into a line of `to` in the same zone (merged with one already there). */

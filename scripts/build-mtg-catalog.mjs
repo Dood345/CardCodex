@@ -1,6 +1,11 @@
 #!/usr/bin/env node
-// Builds public/data/mtg/catalog.json: every English paper Magic: The Gathering
+// Builds public/data/mtg/catalog.json: every paper Magic: The Gathering
 // printing, from Scryfall's bulk data (https://scryfall.com/docs/api/bulk-data).
+// Every card printed on paper is in: the game cards, and with them the tokens,
+// emblems, art cards, oversized cards (Vanguard, planes, schemes), the
+// commemorative sets (World Championship decks, Collectors' Edition) and the
+// printings that exist only in another language. Only what exists solely in
+// Magic Online or Arena is left out.
 // Node built-ins only (plus src/games/mtg/scryfall.ts, run through Node's type
 // stripping). Usage: node scripts/build-mtg-catalog.mjs [--no-cache]
 //
@@ -12,8 +17,10 @@
 // index names a new file, which is downloaded once).
 //
 // The file is two-level like the Yu-Gi-Oh! one: `cards` holds one row per
-// Oracle card, `printings` one row per set + collector number, `artists` the
-// artist names the printings point at. Card images are not downloaded: the app
+// Oracle card (`x` names what a card is when it is not a deck card), `printings`
+// one row per set + collector number (with marks for an oversized, pictureless
+// or commemorative printing and the language of one that is not English),
+// `artists` the artist names the printings point at. Card images are not downloaded: the app
 // shows Scryfall's image URLs (src/data/types.ts). Oracle text is left out to
 // keep the file small; the card image carries it.
 import fs from 'node:fs';
@@ -148,7 +155,19 @@ for (const p of out.printings) {
   assert(!ids.has(id), `duplicate printing ${id}`);
   ids.add(id);
 }
-const bolt = out.cards.findIndex((c) => c.name === 'Lightning Bolt');
+// Only online-only cards may be left out, and the kinds of paper card once left out must be there.
+assert([...skipped.keys()].every((r) => r === 'digital only'), `paper cards were skipped: ${[...skipped.keys()].join(', ')}`);
+const kinds = new Map();
+for (const c of out.cards) if (c.x) kinds.set(c.x, (kinds.get(c.x) ?? 0) + 1);
+for (const k of ['Token', 'Emblem', 'Art card', 'Vanguard', 'Plane', 'Phenomenon', 'Scheme', 'Dungeon', 'Insert']) assert(kinds.get(k) > 0, `no ${k} in the catalog`);
+const marked = (bit) => out.printings.filter((p) => (p[6] ?? 0) & bit).length;
+const maraxus = out.printings.find((p) => out.sets[p[1]].id === 'pvan' && out.cards[p[0]].name === 'Maraxus');
+assert(maraxus && out.cards[maraxus[0]].x === 'Vanguard' && maraxus[6] & 1, 'the Vanguard card Maraxus should be in, as an oversized Vanguard card');
+assert(out.printings.filter((p) => p[7]).length > 2000, 'too few printings in another language');
+log(`  extras by kind: ${[...kinds].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ')} (Oracle cards)`);
+log(`  printings: ${marked(1)} oversized, ${marked(4)} commemorative, ${out.printings.filter((p) => p[7]).length} not English, ${marked(2)} without a picture (the app draws its placeholder)`);
+// The game card, not the art card that shares its name.
+const bolt = out.cards.findIndex((c) => c.name === 'Lightning Bolt' && !c.x);
 assert(bolt >= 0, 'Lightning Bolt is missing');
 const boltPrints = out.printings.filter((p) => p[0] === bolt).length;
 assert(boltPrints >= 10, `Lightning Bolt has only ${boltPrints} printings`);

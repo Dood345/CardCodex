@@ -15,6 +15,7 @@ import { createMtgMatcher } from './match';
 
 function facts(card: CatalogCard, _set: CatalogSet, index: CatalogIndex): Fact[] {
   const out: Fact[] = [];
+  if (card.kind) out.push({ label: 'Kind', value: `${card.kind} (not a deck card)` });
   if (card.sub) out.push({ label: 'Type', value: card.sub });
   if (card.cost) out.push({ label: 'Mana cost', value: <span className="mono">{card.cost}</span> });
   if (card.mv !== undefined) out.push({ label: 'Mana value', value: String(card.mv) });
@@ -36,7 +37,9 @@ function facts(card: CatalogCard, _set: CatalogSet, index: CatalogIndex): Fact[]
   if (card.dfn !== undefined) out.push({ label: 'Defense', value: card.dfn });
   if (card.rarity) out.push({ label: 'Rarity', value: card.rarity });
   if (card.artist) out.push({ label: 'Artist', value: card.artist });
-  const printings = index.cardsByName.get(normalizeText(card.name))?.length ?? 1;
+  const printing = [card.big && 'Oversized', card.memo && 'Commemorative (not tournament legal)', card.lang].filter(Boolean).join(', ');
+  if (printing) out.push({ label: 'Printing', value: printing });
+  const printings = (index.cardsByName.get(normalizeText(card.name)) ?? []).filter((c) => c.oid === card.oid).length || 1;
   out.push({ label: 'Printings', value: String(printings) });
   return out;
 }
@@ -50,11 +53,13 @@ function quickGroups(index: CatalogIndex, query: string): QuickGroup[] {
   for (const [name, cards] of index.cardsByName) {
     const hit = name.startsWith(q) ? starts : name.includes(q) ? contains : null;
     if (!hit || contains.length >= 8) continue;
+    // The group's first card is a game card where the name has one (src/data/catalog.ts); its printings are counted, not a namesake token's.
     const newest = cards[0];
+    const n = cards.filter((c) => c.oid === newest.oid).length;
     hit.push({
       key: newest.oid ?? name,
       name: newest.name,
-      sub: `${cards.length} ${cards.length === 1 ? 'printing' : 'printings'}`,
+      sub: `${newest.kind ? `${newest.kind} · ` : ''}${n} ${n === 1 ? 'printing' : 'printings'}`,
       href: `/card/${newest.id}`,
       img: cardImageUrl(newest, '', 'low'),
     });
@@ -72,7 +77,8 @@ export const mtg: GameProfile = {
   cardMm: { w: 63, h: 88 },
   // No Pokédex or archetypes: the sets are the way in, so the first tab is Sets (App.tsx drops the duplicate tab).
   browse: { path: '/sets', label: 'Sets', Icon: BinderIcon },
-  categories: ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle', 'Land'],
+  // "Other" holds what is not a deck card type: tokens, emblems, art cards, Vanguard, planes, schemes, inserts.
+  categories: ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Battle', 'Land', 'Other'],
   typeLabel: 'Color',
   TypeIcon: ManaIcon,
   seriesLabel: 'Year',
@@ -81,7 +87,7 @@ export const mtg: GameProfile = {
   quickGroups,
   text: {
     searchPlaceholder: 'Lightning Bolt, Goblin, LEA 161…',
-    searchSubtitle: 'Cards, types, sets, set codes, collector numbers or artists',
+    searchSubtitle: 'Cards, tokens, types, sets, set codes, collector numbers or artists',
     searchEmptyHint: 'Try a shorter name, a set code like BLB, or a set code and collector number like LEA 161.',
     searchFindHint: 'Search by card name, type line, set, set code, collector number or artist.',
     scanIntro:

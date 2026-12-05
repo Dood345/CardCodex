@@ -120,7 +120,10 @@ const stripReminder = (t) =>
 log('Magic: The Gathering card text (Scryfall)...');
 assert(fs.existsSync(CATALOG), `${path.relative(ROOT, CATALOG)} is missing: run scripts/build-mtg-catalog.mjs first`);
 const catalog = JSON.parse(fs.readFileSync(CATALOG, 'utf8'));
-const wanted = new Map(catalog.cards.map((c) => [c.oid, c]));
+// Extras (tokens, emblems, art cards, Vanguard, planes…: `x` in the catalog) are not cards a deck is built
+// from, so the recommender never asks for their text.
+const deckCards = catalog.cards.filter((c) => !c.x);
+const wanted = new Map(deckCards.map((c) => [c.oid, c]));
 log(`  catalog: ${wanted.size} Oracle cards (built ${catalog.builtAt})`);
 
 const index = await cachedApiJson('bulk-data.json', `${API}/bulk-data`);
@@ -183,8 +186,8 @@ for await (const c of readCards(file)) {
 log(`  ${read} Oracle card objects read; layouts kept: ${[...layouts].sort((a, b) => b[1] - a[1]).map(([l, n]) => `${n} ${l}`).join(', ')}`);
 
 // Catalog order, so a diff after a rebuild stays small.
-const oids = catalog.cards.map((c) => c.oid).filter((oid) => rows.has(oid));
-const missing = catalog.cards.filter((c) => !rows.has(c.oid)).map((c) => c.name);
+const oids = deckCards.map((c) => c.oid).filter((oid) => rows.has(oid));
+const missing = deckCards.filter((c) => !rows.has(c.oid)).map((c) => c.name);
 const hex = (oid) => oid.replace(/-/g, '');
 let idLength = 8;
 while (new Set(oids.map((oid) => hex(oid).slice(0, idLength))).size < oids.length) idLength++;

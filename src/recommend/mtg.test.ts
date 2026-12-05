@@ -121,8 +121,10 @@ describe('Magic card text', () => {
   it('covers the catalog and reads by Oracle id', () => {
     expect(file.game).toBe('mtg');
     expect(file.formats).toEqual([...MTG_TEXT_FORMATS]);
-    const oids = new Set(index.catalog.cards.map((c) => c.oid));
+    // Every deck card has text; the extras (tokens, art cards, Vanguard…) are not read by the recommender and have none.
+    const oids = new Set(index.catalog.cards.filter((c) => !c.kind).map((c) => c.oid));
     expect(text.byKey.size).toBeGreaterThan(0.99 * oids.size);
+    expect(index.catalog.cards.filter((c) => c.kind).some((c) => text.get(c.oid))).toBe(false);
     const bolt = byName('Lightning Bolt')!;
     expect(text.get(bolt.oid)?.text).toMatch(/deals 3 damage to any target/);
     expect(text.get(byName('Forest')!.oid)?.produces).toBe('G');
@@ -300,6 +302,23 @@ describe('Magic pool, relevance and builder', () => {
     const anyEv = ev.withFormat('any');
     expect(anyEv.pool({ ...options, format: 'any', source: 'prefer-collection', collection }).find((c) => c.name === reprinted.name)?.id).toBe(older.id);
     expect(anyEv.pool({ ...options, format: 'any', source: 'collection', collection }).map((c) => c.id)).toEqual([older.id]);
+  });
+
+  it('keeps tokens, art cards and oversized printings out of the pool, owned or not', () => {
+    const anyEv = ev.withFormat('any');
+    const all = anyEv.pool({ ...options, format: 'any' });
+    expect(all.some((c) => c.cat === 'Other' || c.kind || c.big)).toBe(false);
+    // The printing that stands for a card has a picture where any ordinary printing has one.
+    expect(all.filter((c) => c.noimg).length).toBeLessThan(10);
+    const own = (c: CatalogCard): CollectionMap => new Map([[c.id, { cardId: c.id, qty: 4, wanted: 0, addedAt: 0, updatedAt: 0 }]]);
+    const groups = [...index.cardsByName.values()];
+    // An oversized printing of a real card (an oversized commander), owned: it cannot be shuffled into a deck.
+    const big = groups.find((g) => g[0].cat !== 'Other' && anyEv.legalIn(g[0], 'any') && g.some((c) => c.big && c.oid === g[0].oid))!.find((c) => c.big)!;
+    expect(anyEv.pool({ ...options, format: 'any', source: 'collection', collection: own(big) })).toEqual([]);
+    // A token that shares a real card's name, owned: it is not the card.
+    const namesake = groups.find((g) => g[0].cat !== 'Other' && anyEv.legalIn(g[0], 'any') && g.some((c) => c.kind === 'Token'))!.find((c) => c.kind === 'Token')!;
+    expect(anyEv.pool({ ...options, format: 'any', source: 'collection', collection: own(namesake) })).toEqual([]);
+    expect(anyEv.pool({ ...options, format: 'any', source: 'prefer-collection', collection: own(namesake) }).find((c) => c.name === namesake.name)?.kind).toBeUndefined();
   });
 
   it('ranks on-colour lands above off-colour ones in one pass', () => {

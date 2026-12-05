@@ -26,9 +26,10 @@ starting one.
 | `decks.e2e.mjs` | the copy-limit reminder in all three games; twelve old Special Darkness Energy flagged, explained and switched to basic Energy with the owned copies; a mixed deck not flagged; the large card view from a deck line |
 | `recommender.e2e.mjs` | the three card sources and their one-line explanations; "Only my cards" building from owned cards alone; in each game a deck built from an idea, kept, its Deck check and a practice hand |
 | `settings.e2e.mjs` | "How decks are recommended" for each game, the version, the Scrydex credit and link |
+| `magic.e2e.mjs` | the Vanguard card Maraxus has its page (kind, oversized, its picture) and is found by search beside Maraxus of Keld, under "Other" alone; a printing Scryfall has no picture of shows the drawn placeholder and asks for no image |
 | `appearance.e2e.mjs` | an accent colour and the true black background apply at once and last a reload; true black stays out of the light theme; a list with a quick scroll hides the pane's own scrollbar |
 
-Nineteen checks, about a minute on a desktop. CI runs them on every push and pull request.
+Twenty-two checks, about a minute on a desktop. CI runs them on every push and pull request.
 
 ## What is not covered
 

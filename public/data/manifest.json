@@ -27,14 +27,14 @@
       "builtAt": "2026-11-08T16:20:14.667Z"
     },
     "mtg/catalog.json": {
-      "hash": "e4d2251dd7d8",
-      "bytes": 11454125,
-      "builtAt": "2026-11-03T01:30:34.324Z"
+      "hash": "bf9619efc889",
+      "bytes": 12858912,
+      "builtAt": "2026-12-05T02:53:47.439Z"
     },
     "mtg/text.json": {
-      "hash": "c659c96c4887",
-      "bytes": 6177011,
-      "builtAt": "2026-11-09T22:32:16.972Z"
+      "hash": "b0e1335ae0c2",
+      "bytes": 6204563,
+      "builtAt": "2026-12-05T02:53:52.708Z"
     },
     "hashes.json": {
       "hash": "e4872971ef72",

@@ -26,7 +26,8 @@ export default function CardPage({ id }: { id: string }) {
 
   const otherPrintings = useMemo(() => {
     if (!card) return [];
-    return (index.cardsByName.get(normalizeText(card.name)) ?? []).filter((c) => c.id !== card.id);
+    // Magic: the printings of this card, not of a token or an art card that shares its name.
+    return (index.cardsByName.get(normalizeText(card.name)) ?? []).filter((c) => c.id !== card.id && (!card.oid || c.oid === card.oid));
   }, [index, card]);
 
   if (!card || !set) {

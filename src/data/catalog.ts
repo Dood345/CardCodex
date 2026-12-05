@@ -163,7 +163,7 @@ export async function loadCatalog(game: GameId = 'pokemon'): Promise<CatalogInde
     return buildIndex(expandYgoCatalog(file), []);
   }
   if (game === 'mtg') {
-    // One file (11 MB, 4.3 MB gzipped for ~98k printings), like the other games;
+    // One file (13 MB, 4.9 MB gzipped for ~111k printings), like the other games;
     // see scripts/build-mtg-catalog.mjs for what it holds.
     const file = await fetchJson<MtgCatalogFile>('mtg/catalog.json', manifest);
     return buildIndex(expandMtgCatalog(file), []);
@@ -178,6 +178,15 @@ export async function loadCatalog(game: GameId = 'pokemon'): Promise<CatalogInde
 /** Set release order key: newer first; unknown dates sort last. */
 export function setRecency(set: CatalogSet): string {
   return set.releaseDate || '0000-00-00';
+}
+
+/**
+ * How far a printing is from an ordinary one, for ordering the printings of a name: 0 a game card as usually
+ * printed, 1 a game card in an odd printing (oversized, commemorative, not English), 2 an extra (a token, an art
+ * card, a Vanguard card…). Only Magic has the fields; every other card is 0.
+ */
+export function printingRank(card: Pick<CatalogCard, 'kind' | 'big' | 'memo' | 'lang'>): number {
+  return card.kind ? 2 : card.big || card.memo || card.lang ? 1 : 0;
 }
 
 /** Builds all lookup maps. Pure; also used by tests with fixture catalogs. */
@@ -221,6 +230,10 @@ export function buildIndex(catalog: Catalog, species: Species[]): CatalogIndex {
       // Magic: the type line ("goblin", "equipment") and the illustrator.
       card.sid && card.sub && normalizeText(card.sub),
       card.artist && normalizeText(card.artist),
+      // Magic extras and odd printings: "token", "art card", "vanguard", "oversized", "japanese".
+      card.kind && normalizeText(card.kind),
+      card.big && 'oversized',
+      card.lang && normalizeText(card.lang),
     ]
       .filter(Boolean)
       .join(' ');
@@ -242,8 +255,11 @@ export function buildIndex(catalog: Catalog, species: Species[]): CatalogIndex {
     if (ra !== rb) return ra < rb ? 1 : -1;
     return 0; // keep catalog (number) order within a set
   };
+  // A name group leads with the printings a deck can hold, so "the newest printing of this name" is a game card
+  // wherever there is one: a token or an art card can share a real card's name (Llanowar Elves, Forest).
+  const byPlainness = (a: CatalogCard, b: CatalogCard) => printingRank(a) - printingRank(b) || byRecency(a, b);
   for (const list of cardsByDex.values()) list.sort(byRecency);
-  for (const list of cardsByName.values()) list.sort(byRecency);
+  for (const list of cardsByName.values()) list.sort(byPlainness);
   for (const list of cardsByPasscode.values()) list.sort(byRecency);
   for (const list of cardsByArchetype.values()) list.sort(byRecency);
   const archetypes: Archetype[] = [...cardsByArchetype.entries()]

@@ -4,7 +4,7 @@
  * file straight from Node (type stripping) while vitest tests the same code.
  *
  * Source: the `default_cards` bulk file (every card object, English where an
- * English printing exists) and the /sets list, both from
+ * English printing exists, else the language it was printed in) and the /sets list, both from
  * https://api.scryfall.com. Only fields the catalog keeps are typed here.
  */
 import type { MtgCardRow, MtgCatalogFile, MtgPrintingRow, MtgSetRow } from './catalog';
@@ -38,6 +38,8 @@ export interface ScryfallCard extends ScryfallFace {
   games?: string[];
   artist?: string;
   card_faces?: ScryfallFace[];
+  /** "highres_scan" | "lowres" | "placeholder" | "missing". */
+  image_status?: string;
 }
 
 export interface ScryfallSet {
@@ -48,21 +50,74 @@ export interface ScryfallSet {
   digital?: boolean;
 }
 
-/** Set types that are not collectible game cards (tokens, art cards, gold-bordered replicas, minigame inserts) or exist only online. */
-export const SKIPPED_SET_TYPES = new Set(['token', 'memorabilia', 'minigame', 'alchemy']);
-/** Layouts that are not game cards, wherever they were printed. */
-export const SKIPPED_LAYOUTS = new Set(['token', 'double_faced_token', 'emblem', 'art_series']);
-
-/** Why a Scryfall card is left out of the catalog, or null when it is kept. */
+/**
+ * Why a Scryfall card is left out of the catalog, or null when it is kept.
+ * Every card printed on paper is kept, whatever it is (a token, an art card,
+ * an oversized Vanguard card, a gold-bordered World Championship card, a card
+ * printed only in Japanese): a collection holds them all. `extraKind` and the
+ * printing marks below say which ones are not ordinary deck cards. What is
+ * left out exists only in Magic Online or Arena.
+ */
 export function skipReason(c: ScryfallCard): string | null {
-  if (c.lang !== 'en') return 'not English';
   if (c.digital || (c.games && !c.games.includes('paper'))) return 'digital only';
-  if (SKIPPED_SET_TYPES.has(c.set_type)) return `${c.set_type} set`;
-  if (SKIPPED_LAYOUTS.has(c.layout)) return `${c.layout} layout`;
-  // Planes, schemes, Vanguard and oversized commanders: display pieces, not deck cards.
-  if (c.oversized) return 'oversized';
   if (!oracleIdOf(c)) return 'no Oracle id';
   return null;
+}
+
+/** Layouts that are never deck cards, and what the app calls them. */
+const KIND_BY_LAYOUT: Record<string, string> = {
+  art_series: 'Art card',
+  emblem: 'Emblem',
+  vanguard: 'Vanguard',
+  scheme: 'Scheme',
+};
+
+/** The type line of a card object: its own, or its faces' joined as the catalog writes it. */
+export function typeLineOf(c: ScryfallCard): string {
+  return c.type_line ?? (c.card_faces ?? []).map((f) => f.type_line ?? '').join(' // ');
+}
+
+/**
+ * What a card is when it is not a card a deck is built from: "Token",
+ * "Emblem", "Art card", "Vanguard", "Plane", "Phenomenon", "Scheme",
+ * "Dungeon", or "Insert" for the rest of what comes in a booster or a box
+ * beside the cards (substitute and checklist cards, player biographies,
+ * punch cards, minigames, the Hero's Path and challenge-deck cards).
+ * Undefined for a game card, whatever its printing (oversized, gold-bordered).
+ */
+export function extraKind(c: ScryfallCard): string | undefined {
+  const byLayout = KIND_BY_LAYOUT[c.layout];
+  if (byLayout) return byLayout;
+  const front = typeLineOf(c).split(' // ')[0].split(' — ')[0].trim();
+  const has = (w: string) => new RegExp(`\\b${w}\\b`, 'i').test(front);
+  if (has('Token')) return 'Token';
+  if (has('Emblem')) return 'Emblem';
+  if (has('Phenomenon')) return 'Phenomenon';
+  if (c.layout === 'planar' && !has('Rank')) return 'Plane';
+  if (has('Plane')) return 'Plane';
+  if (has('Scheme')) return 'Scheme';
+  if (has('Dungeon')) return 'Dungeon';
+  if (has('Vanguard')) return 'Vanguard';
+  if (front === 'Card' || front === '' || has('Hero') || has('Boss') || has('Elite') || has('Event') || has('Rank')) return 'Insert';
+  // A token layout whose type line names no card type at all (a blank "Copy" token reads "Token", handled above).
+  if (c.layout === 'token' || c.layout === 'double_faced_token') return 'Token';
+  return undefined;
+}
+
+/** Marks of a printing (a bit set, the seventh field of a printing row; absent when none apply). */
+export const MTG_PRINT_OVERSIZED = 1;
+/** Scryfall has no picture of this printing (or only its "no image" stand-in): the app draws its own placeholder. */
+export const MTG_PRINT_NO_PICTURE = 2;
+/** From a commemorative set (World Championship decks, Collectors' Edition, 30th Anniversary Edition): not tournament legal. */
+export const MTG_PRINT_COMMEMORATIVE = 4;
+
+/** The marks of a card object's printing. */
+export function printMarks(c: ScryfallCard, kind = extraKind(c)): number {
+  let marks = 0;
+  if (c.oversized) marks |= MTG_PRINT_OVERSIZED;
+  if (c.image_status === 'missing' || c.image_status === 'placeholder') marks |= MTG_PRINT_NO_PICTURE;
+  if (c.set_type === 'memorabilia' && !kind) marks |= MTG_PRINT_COMMEMORATIVE;
+  return marks;
 }
 
 /** Reversible cards carry their Oracle id on the faces only. */
@@ -74,7 +129,7 @@ export function oracleIdOf(c: ScryfallCard): string | undefined {
 export function cardRowOf(c: ScryfallCard): MtgCardRow {
   const front = c.card_faces?.[0] ?? {};
   const pick = <K extends keyof ScryfallFace>(k: K): ScryfallFace[K] => c[k] ?? front[k];
-  const typeLine = c.type_line ?? (c.card_faces ?? []).map((f) => f.type_line ?? '').join(' // ');
+  const typeLine = typeLineOf(c);
   // Reversible cards print the same card on both sides ("Sol Ring // Sol Ring"): name it once, like its other printings.
   const same = (s: string) => {
     const parts = s.split(' // ');
@@ -135,8 +190,13 @@ export function buildMtgCatalog(cards: Iterable<ScryfallCard>, sets: ScryfallSet
     rarity: string;
     sid: string;
     artist: string;
+    marks: number;
+    lang: string;
   }
   const pending: Pending[] = [];
+  /** How plain the printing a card's row was read from is (0 = an ordinary English printing), and whether every printing is an extra. */
+  const rowFrom = new Map<string, number>();
+  const kinds = new Map<string, string | undefined>();
   const seen = new Set<string>();
   const synthesized = new Map<string, { name: string; date: string }>();
 
@@ -152,9 +212,19 @@ export function buildMtgCatalog(cards: Iterable<ScryfallCard>, sets: ScryfallSet
     if (seen.has(key)) throw new Error(`duplicate printing ${key} (${c.name})`);
     seen.add(key);
     const oid = oracleIdOf(c)!;
-    if (!rows.has(oid)) rows.set(oid, cardRowOf(c));
+    const kind = extraKind(c);
+    const marks = printMarks(c, kind);
+    const lang = c.lang && c.lang !== 'en' ? c.lang : '';
+    // The row is read from the plainest printing: an English, ordinary-sized one where the card has one.
+    const odd = (lang ? 2 : 0) + (marks & MTG_PRINT_OVERSIZED ? 1 : 0);
+    if (!rows.has(oid) || odd < rowFrom.get(oid)!) {
+      rows.set(oid, cardRowOf(c));
+      rowFrom.set(oid, odd);
+    }
+    // A card is an extra only when every printing of it is.
+    kinds.set(oid, kinds.has(oid) && kinds.get(oid) !== kind ? undefined : kind);
     if (!setInfo.has(set) && !synthesized.has(set)) synthesized.set(set, { name: c.set_name, date: c.released_at ?? '' });
-    pending.push({ oid, set, num, rarity: (c.rarity || '').charAt(0), sid: c.id, artist: (c.artist ?? '').trim() });
+    pending.push({ oid, set, num, rarity: (c.rarity || '').charAt(0), sid: c.id, artist: (c.artist ?? '').trim(), marks, lang });
   }
 
   // Sets that have printings, oldest first (then by code), as the other games' files.
@@ -169,20 +239,21 @@ export function buildMtgCatalog(cards: Iterable<ScryfallCard>, sets: ScryfallSet
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.id.localeCompare(b.id));
   const setIndex = new Map(setRows.map((s, i) => [s.id, i]));
 
+  for (const [oid, kind] of kinds) if (kind) rows.get(oid)!.x = kind;
+
   // Cards by name (then Oracle id) and artists by name: stable across rebuilds, so diffs stay small.
   const cardRows = [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, 'en') || a.oid.localeCompare(b.oid));
   const cardIndex = new Map(cardRows.map((r, i) => [r.oid, i]));
   const artists = [...new Set(pending.map((p) => p.artist).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'en'));
   const artistIndex = new Map(artists.map((a, i) => [a, i]));
 
-  const printings: MtgPrintingRow[] = pending.map((p) => [
-    cardIndex.get(p.oid)!,
-    setIndex.get(p.set)!,
-    p.num,
-    p.rarity,
-    p.sid,
-    p.artist ? artistIndex.get(p.artist)! : -1,
-  ]);
+  const printings: MtgPrintingRow[] = pending.map((p) => {
+    const row: MtgPrintingRow = [cardIndex.get(p.oid)!, setIndex.get(p.set)!, p.num, p.rarity, p.sid, p.artist ? artistIndex.get(p.artist)! : -1];
+    // The marks and the language only where there is something to say: 98 printings in 100 stay six fields long.
+    if (p.marks || p.lang) row.push(p.marks);
+    if (p.lang) row.push(p.lang);
+    return row;
+  });
   printings.sort((a, b) => a[1] - b[1] || compareCollector(a[2], b[2]));
 
   return {
