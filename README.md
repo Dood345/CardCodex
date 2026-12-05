@@ -223,6 +223,11 @@ The card catalogs are prebuilt, offline snapshots in `public/data/`:
   value, colors, power/toughness, loyalty, defense; printings by set and collector number with
   rarity, Scryfall id (which names the image) and artist. Expanded at load time
   (`src/games/mtg/catalog.ts`).
+  Scryfall files [The List](https://magic.wizards.com/en/news/making-magic/set-boosters-2020-07-25)
+  (Wizards of the Coast's reprints of older cards, marked with a small planeswalker symbol in the
+  bottom-left corner) as a set of its own, `plst`: the app says so in the Sets list and on the set
+  page, and a List printing and the printing it reprints link to each other
+  (`src/games/mtg/the-list.ts`).
 - `text.json`, `ygo/text.json`, `mtg/text.json` – the cards' rules text and what goes with it
   (attacks and legality for Pokémon from TCGdex; effect text and the TCG Forbidden & Limited list
   from YGOPRODeck; Oracle text, keywords, produced mana and format legality from Scryfall), 0.8 to

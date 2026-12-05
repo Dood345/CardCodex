@@ -23,6 +23,14 @@ export interface Fact {
   value: ReactNode;
 }
 
+/** What is said about a set that is not what its name suggests (Magic's The List: reprints, not new cards). */
+export interface SetNote {
+  /** A few words for the set's row in the Sets list ("reprints of older cards"). */
+  tag: string;
+  /** A sentence or two for the set's own page. */
+  text: string;
+}
+
 /** A browse-tab group surfaced by Search ("Pikachu #0025", "Blue-Eyes · 87 cards"). */
 export interface QuickGroup {
   key: string;
@@ -81,6 +89,8 @@ export interface GameProfile {
   groupLabel: string;
   /** Rows of the card page's facts list, after Set and Number. */
   facts(card: CatalogCard, set: CatalogSet, index: CatalogIndex): Fact[];
+  /** A note on a set that needs explaining, shown in the Sets list and on the set page. */
+  setNote?(set: CatalogSet): SetNote | undefined;
   /** Browse groups matching a search query (shown above card results). */
   quickGroups(index: CatalogIndex, query: string): QuickGroup[];
   text: GameText;

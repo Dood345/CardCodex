@@ -374,11 +374,14 @@ export function SetRow({
   owned,
   total,
   index,
+  tag,
 }: {
   set: CatalogSet;
   owned: number;
   total: number;
   index: CatalogIndex;
+  /** A few words on a set that needs explaining (GameProfile.setNote). */
+  tag?: string;
 }) {
   void index;
   return (
@@ -389,6 +392,7 @@ export function SetRow({
         <div className="set-row-meta">
           {set.abbr ? `${set.abbr} · ` : ''}
           {set.releaseDate ? set.releaseDate.slice(0, 4) : 'unknown'} · {set.total} cards
+          {tag ? ` · ${tag}` : ''}
         </div>
         <ProgressBar value={owned} max={total} />
       </div>

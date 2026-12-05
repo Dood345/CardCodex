@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useCatalog } from '@/app/context';
+import { useCatalog, useGame } from '@/app/context';
 import { useSettings } from '@/app/settings';
 import { adjustQty, useCollection, progressOf } from '@/data/collection';
 import { formatCardNumber } from '@/data/catalog';
@@ -17,6 +17,7 @@ const priceText = (cents: number | undefined): string => (cents === undefined ? 
 
 export default function SetPage({ id }: { id: string }) {
   const index = useCatalog();
+  const game = useGame();
   const collection = useCollection();
   const [settings] = useSettings();
   const [filter, setFilter] = useSticky<Filter>('set:filter', 'all');
@@ -48,6 +49,7 @@ export default function SetPage({ id }: { id: string }) {
   });
   const visible = sort === 'value' && prices ? sortByValue(filtered, (c) => prices.each(c.id)) : sortCards(filtered, sort === 'value' ? 'natural' : sort, collection);
   const logo = setLogoUrl(set);
+  const note = game.setNote?.(set);
 
   return (
     <>
@@ -60,6 +62,7 @@ export default function SetPage({ id }: { id: string }) {
         <div className="set-hero">
           {logo && <Img src={logo} alt={set.name} className="set-logo" eager />}
           <ProgressBar value={p.owned} max={p.total} label={`${p.owned} of ${p.total} cards collected`} />
+          {note && <p className="set-note">{note.text}</p>}
         </div>
         <div className="chip-row">
           <Chip active={filter === 'all'} onClick={() => setFilter('all')}>

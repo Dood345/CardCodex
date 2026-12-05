@@ -898,6 +898,16 @@ textarea:focus {
   gap: 10px;
   padding: 4px 12px 10px;
 }
+.set-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--fg-muted);
+}
+.text-link {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
 .set-logo {
   max-height: 64px;
   width: auto;
