@@ -31,6 +31,13 @@ export interface SetNote {
   text: string;
 }
 
+/** A printing the scanner cannot tell from the one it read, and the question that tells the two apart. */
+export interface ScanTwin {
+  card: CatalogCard;
+  /** Asked above the twin on the Scan tab ("Is there a small planeswalker symbol…? Then it is the copy from The List:"). */
+  ask: string;
+}
+
 /** A browse-tab group surfaced by Search ("Pikachu #0025", "Blue-Eyes · 87 cards"). */
 export interface QuickGroup {
   key: string;
@@ -91,6 +98,8 @@ export interface GameProfile {
   facts(card: CatalogCard, set: CatalogSet, index: CatalogIndex): Fact[];
   /** A note on a set that needs explaining, shown in the Sets list and on the set page. */
   setNote?(set: CatalogSet): SetNote | undefined;
+  /** The printing a scan of this card could as well be, when there is one (Magic: a card and its reprint on The List). */
+  scanTwin?(card: CatalogCard, index: CatalogIndex): ScanTwin | undefined;
   /** Browse groups matching a search query (shown above card results). */
   quickGroups(index: CatalogIndex, query: string): QuickGroup[];
   text: GameText;

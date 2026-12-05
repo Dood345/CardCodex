@@ -13,7 +13,7 @@ import { MTG_DECK_RULES, MTG_RULE_SETS } from '../deck-rules';
 import type { Fact, GameProfile, QuickGroup } from '../types';
 import { ManaIcon, ManaWheelIcon } from './icons';
 import { createMtgMatcher } from './match';
-import { isListSet, LIST_MARK, listOriginal, listReprint, mtgSetNote } from './the-list';
+import { isListSet, LIST_MARK, listOriginal, listReprint, listTwin, mtgSetNote } from './the-list';
 
 /** "Ixalan 91", linking to that printing's page. */
 function printingLink(card: CatalogCard, index: CatalogIndex) {
@@ -128,6 +128,7 @@ export const mtg: GameProfile = {
   groupLabel: 'distinct cards',
   facts,
   setNote: mtgSetNote,
+  scanTwin: listTwin,
   quickGroups,
   text: {
     searchPlaceholder: 'Lightning Bolt, Goblin, LEA 161…',
@@ -135,7 +136,7 @@ export const mtg: GameProfile = {
     searchEmptyHint: 'Try a shorter name, a set code like BLB, or a set code and collector number like LEA 161.',
     searchFindHint: 'Search by card name, type line, set, set code, collector number or artist.',
     scanIntro:
-      'Point the camera at one card. Magic scanning is basic for now: CardCodex reads the card name and the set code and collector number at the bottom-left, and asks which printing you have when the name alone cannot tell.',
+      'Point the camera at one card. Magic scanning is basic for now: CardCodex reads the card name and the set code and collector number at the bottom-left, and asks which printing you have when the name alone cannot tell, or when the card was also reprinted on The List.',
     scanHint: 'Hold one card inside the frame. The name at the top-left and the set code and number at the bottom-left must be sharp.',
     scanPhotoHint: 'Fill the frame with one card, keep it flat and well lit, and make sure the name and the small set code and number at the bottom-left are sharp.',
     tourWelcome:

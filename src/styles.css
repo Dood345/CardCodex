@@ -1479,6 +1479,11 @@ textarea:focus {
   gap: 4px;
   padding-left: 50px;
 }
+.cand-ask {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--fg-muted);
+}
 .cand-runner {
   display: flex;
   align-items: center;

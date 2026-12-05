@@ -4,8 +4,9 @@ import { buildIndex } from '@/data/catalog';
 import { expandMtgCatalog } from './catalog';
 import { scryfallCards, scryfallSets } from './fixture.test-util';
 import { mtg } from './index';
+import { createMtgMatcher } from './match';
 import { buildMtgCatalog, type ScryfallCard } from './scryfall';
-import { isListSet, LIST_MARK, listOriginal, listReprint, mtgSetNote } from './the-list';
+import { isListSet, LIST_MARK, listOriginal, listReprint, listTwin, mtgSetNote } from './the-list';
 
 const BOLT = '4457ed35-7c10-48c8-9776-456485fdf070';
 const base = { lang: 'en', layout: 'normal', digital: false, oversized: false, games: ['paper'], rarity: 'common', type_line: 'Instant' };
@@ -78,5 +79,44 @@ describe('The List', () => {
     expect(html).toContain(LIST_MARK);
     expect(fact('mtg:m10-146', 'Reprint')).toBeUndefined();
     expect(fact('mtg:lea-161', 'The List')).toBeUndefined();
+  });
+});
+
+describe('scanning a card that is also on The List', () => {
+  const line = (text: string, y: number) => ({ text, bbox: { x: 10, y, w: 200, h: 20 }, confidence: 0.9 });
+  const matcher = createMtgMatcher(catalog);
+
+  it('names the twin of a printing and the question that tells them apart, both ways', () => {
+    const fromOriginal = listTwin(card('mtg:m10-146'), index)!;
+    expect(fromOriginal.card.id).toBe('mtg:plst-M10-146');
+    expect(fromOriginal.ask).toBe(`Is there ${LIST_MARK}? Then it is the copy from The List:`);
+    const fromList = mtg.scanTwin!(card('mtg:plst-M10-146'), index)!;
+    expect(fromList.card.id).toBe('mtg:m10-146');
+    expect(fromList.ask).toMatch(/^No small planeswalker symbol/);
+    // Only where there is a twin: a printing The List never reprinted, a List card whose original the catalog lacks.
+    expect(listTwin(card('mtg:lea-161'), index)).toBeUndefined();
+    expect(listTwin(card('mtg:plst-ME4-49'), index)).toBeUndefined();
+    expect(listTwin(card('mtg:ulst-5'), index)).toBeUndefined();
+  });
+
+  it('reads a List card as the original, with the List copy as the first other choice', () => {
+    // What both cards print: the name, and "146/249 C" over "M10 • EN".
+    const [hit] = matcher.scanLines([line('Lightning Bolt', 10), line('146/249 C', 300), line('M10 • EN', 320)]);
+    expect(hit.card.id).toBe('mtg:m10-146');
+    expect(hit.confident).toBe(true);
+    expect(hit.alternatives[0].card.id).toBe('mtg:plst-M10-146');
+    expect(hit.alternatives[0].evidence).toEqual(['same set code and number, The List']);
+    expect(hit.alternatives.filter((a) => a.card.id === 'mtg:plst-M10-146')).toHaveLength(1);
+    // Without the name the List copy is still offered.
+    const [byNumber] = matcher.scanLines([line('146/249 C', 300), line('M10 • EN', 320)]);
+    expect(byNumber.card.id).toBe('mtg:m10-146');
+    expect(byNumber.alternatives.map((a) => a.card.id)).toEqual(['mtg:plst-M10-146']);
+  });
+
+  it('offers nothing of the kind for a printing with no List copy', () => {
+    const [hit] = matcher.scanLines([line('Lightning Bolt', 10), line('161 C', 300), line('LEA • EN', 320)]);
+    expect(hit.card.id).toBe('mtg:lea-161');
+    expect(hit.alternatives[0].evidence[0]).toMatch(/^same name/);
+    expect(hit.alternatives.every((a) => a.evidence[0].startsWith('same name'))).toBe(true);
   });
 });

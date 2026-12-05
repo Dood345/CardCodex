@@ -114,4 +114,62 @@ export default [
       assert.equal(await page.run(() => !!document.querySelector('.set-note')), false);
     },
   },
+  {
+    name: 'Magic scan: a card that is also on The List is offered as the List copy, and a card that is not is asked nothing',
+    async run({ page, base }) {
+      // The scanner's result for the text a card prints, put on the Scan tab as a scanned photo: no camera, no OCR.
+      const scan = (texts) =>
+        page.run(async (lines) => {
+          const { loadCatalog } = await import('/src/data/catalog.ts');
+          const { mtg } = await import('/src/games/mtg/index.tsx');
+          const { patchScanSession } = await import('/src/pages/scan/session.ts');
+          const matcher = mtg.createMatcher(await loadCatalog('mtg'));
+          const results = matcher.scanLines(lines.map((text, i) => ({ text, bbox: { x: 40, y: 40 + i * 300, w: 300, h: 24 }, confidence: 0.9 })));
+          const url = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+          patchScanSession({ still: { url, w: 600, h: 840, results, busy: false, lineCount: lines.length, source: 'file' } });
+          return results.map((r) => r.card.id);
+        }, texts);
+
+      await openApp(page, base, 'mtg', '#/scan');
+      // Ixalan's Bishop of the Bloodstained, as printed: the List copy prints the same lines.
+      assert.deepEqual(await scan(['Bishop of the Bloodstained', '091/279 U', 'XLN • EN']), ['mtg:xln-91']);
+      const twin = await page.waitFor(
+        () => {
+          const el = document.querySelector('[data-scan-twin]');
+          return el && { id: el.dataset.scanTwin, ask: el.querySelector('.cand-ask').textContent.trim(), sub: el.querySelector('.cand-sub').textContent.trim() };
+        },
+        { what: 'the question about the List copy' },
+      );
+      assert.equal(twin.id, 'mtg:plst-XLN-91');
+      assert.equal(twin.ask, 'Is there a small planeswalker symbol in the bottom-left corner? Then it is the copy from The List:');
+      assert.equal(twin.sub, 'The List · XLN-91');
+      assert.equal(await page.run(() => document.querySelector('.scan-candidate .cand-sub').textContent.includes('Ixalan')), true, 'the original is the first answer');
+      // The List copy is asked about once: not again among the other printings.
+      assert.equal(await page.run(() => [...document.querySelectorAll('.cand-runner .cand-sub')].filter((e) => e.textContent.startsWith('The List')).length), 1);
+      assert.equal(await page.run(overflowsSideways), false, 'the Scan tab fits the phone width');
+
+      // Tapping it adds the List printing, not the original.
+      await page.run(() => document.querySelector('[data-scan-twin] .cand-runner').click());
+      const owned = await page.waitFor(
+        async () => {
+          const { db } = await import('/src/data/db.ts');
+          const rows = (await db.collection.toArray()).filter((e) => e.qty > 0).map((e) => e.cardId);
+          return rows.length > 0 && rows;
+        },
+        { what: 'the card to be added' },
+      );
+      assert.deepEqual(owned, ['mtg:plst-XLN-91']);
+
+      // A printing The List never reprinted: no question.
+      const plain = await page.run(async () => {
+        const { loadCatalog } = await import('/src/data/catalog.ts');
+        const index = await loadCatalog('mtg');
+        const c = index.cardsBySet.get('xln').find((x) => /^\d+$/.test(x.num) && !x.kind && !index.cardsById.has(`mtg:plst-XLN-${x.num}`));
+        return { name: c.name, num: c.num, id: c.id };
+      });
+      assert.deepEqual(await scan([plain.name, `${plain.num.padStart(3, '0')}/279 C`, 'XLN • EN']), [plain.id]);
+      await page.waitFor((name) => document.querySelector('.scan-candidate .cand-name')?.textContent.trim() === name, { args: [plain.name], what: `the scan of ${plain.name}` });
+      assert.equal(await page.run(() => !!document.querySelector('[data-scan-twin]')), false);
+    },
+  },
 ];
