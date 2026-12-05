@@ -661,7 +661,11 @@ export default function ScanPage() {
         {results.length > 0 ? (
           <div className="scan-candidates">
             {results.map((r) => {
-              const runners = still ? r.alternatives.slice(0, STILL_RUNNER_UPS) : r.alternatives.filter((a) => a.score >= RUNNER_UP_MIN).slice(0, RUNNER_UPS);
+              // A printing the scan cannot tell from this one (Magic: a card and its copy from The List) is asked about, whatever its score.
+              const twin = game.scanTwin?.(r.card, index);
+              const twinSet = twin && index.setsById.get(twin.card.set);
+              const others = r.alternatives.filter((a) => a.card.id !== twin?.card.id);
+              const runners = still ? others.slice(0, STILL_RUNNER_UPS) : others.filter((a) => a.score >= RUNNER_UP_MIN).slice(0, RUNNER_UPS);
               return (
                 <div key={r.key} className="scan-track">
                   <CandidateRow
@@ -674,6 +678,23 @@ export default function ScanPage() {
                     onAdd={() => void addCard(r.card, r.set, r.key)}
                     onCorrect={() => setCorrecting(r)}
                   />
+                  {twin && twinSet && (
+                    <div className="cand-runners" data-scan-twin={twin.card.id}>
+                      <div className="cand-ask">{twin.ask}</div>
+                      <button type="button" className="cand-runner" onClick={() => void addCard(twin.card, twinSet, r.key)}>
+                        <img src={cardImageUrl(twin.card, twinSet.series, 'low')} alt="" />
+                        <span className="cand-runner-text">
+                          <span className="cand-name">{twin.card.name}</span>
+                          <span className="cand-sub">
+                            {twinSet.name} · {formatCardNumber(twin.card, twinSet)}
+                          </span>
+                        </span>
+                        <span className="chip-add small">
+                          <PlusIcon size={14} />
+                        </span>
+                      </button>
+                    </div>
+                  )}
                   {runners.length > 0 && (
                     <div className="cand-runners" aria-label="Other likely cards">
                       {runners.map((a) => (

@@ -9,6 +9,8 @@
  *   - collector lines (bottom-left on cards since 2023: "0161 C" over
  *     "BLB • EN"; "161/280 R" on older modern frames): a number and a
  *     3–5 letter set code that names one printing.
+ * A card of The List prints the set code and number of the printing it reprints (./the-list.ts), so
+ * the two read alike: whichever is found, the other is its first alternative.
  * It returns at most one candidate per frame (single-card scanning), not the
  * per-card boxes the binder-page scanner needs. No artwork hashes exist for
  * Magic yet (`hashFileFor` in src/scanner/artwork.ts returns null), so
@@ -22,6 +24,7 @@ import { normalizeText } from '@/data/normalize';
 import { printingRank } from '@/data/catalog';
 import type { Catalog, CatalogCard, CatalogSet } from '@/data/types';
 import type { Box, RecognizedLine, ScanAlternative, ScanCandidate, ScanMatcher } from '@/scanner/types';
+import { listTwin } from './the-list';
 
 const MAX_ALTERNATIVES = 12;
 
@@ -106,13 +109,15 @@ export function createMtgMatcher(catalog: Catalog): ScanMatcher {
     const found = best && withSet(best);
     if (!found) return [];
 
-    const pool = nameHit?.cards ?? [];
+    // The printing this read cannot be told from (a List reprint and its original) comes first, name read or not.
+    const twin = listTwin(found.card, { cardsById: cardById })?.card;
+    const pool = [...(twin ? [twin] : []), ...(nameHit?.cards ?? []).filter((c) => c.id !== twin?.id)];
     const alternatives: ScanAlternative[] = pool
       .filter((c) => c.id !== found.card.id)
       .slice(0, MAX_ALTERNATIVES)
       .flatMap((c) => {
         const s = setById.get(c.set);
-        return s ? [{ card: c, set: s, score: score * 0.9, evidence: [`same name, ${s.name}`] }] : [];
+        return s ? [{ card: c, set: s, score: score * 0.9, evidence: [c === twin ? `same set code and number, ${s.name}` : `same name, ${s.name}`] }] : [];
       });
     const used = [nameHit?.line, ...(printing?.lines ?? [])].filter((l): l is RecognizedLine => !!l);
     return [

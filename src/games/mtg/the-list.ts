@@ -9,10 +9,14 @@
  * Sources: https://magic.wizards.com/en/news/making-magic/set-boosters-2020-07-25 and
  * https://magic.wizards.com/en/news/feature/list-unfinity-un-usual-twist-list-2022-09-20.
  */
-import type { CatalogIndex } from '@/data/catalog';
 import type { CatalogCard, CatalogSet } from '@/data/types';
 import { MTG_ID_PREFIX } from '../ids';
-import type { SetNote } from '../types';
+import type { ScanTwin, SetNote } from '../types';
+
+/** Where a printing is looked up by id: the catalog index, or the scanner's own table. */
+export interface CardLookup {
+  cardsById: ReadonlyMap<string, CatalogCard>;
+}
 
 /** Scryfall's set for The List. */
 export const MTG_LIST_SET = 'plst';
@@ -43,7 +47,7 @@ export const mtgSetNote = (set: CatalogSet): SetNote | undefined => SET_NOTES[se
  * for any other card, for a number that names no printing (a Magic Online set, say) and for a
  * number that names another card.
  */
-export function listOriginal(card: CatalogCard, index: CatalogIndex): CatalogCard | undefined {
+export function listOriginal(card: CatalogCard, index: CardLookup): CatalogCard | undefined {
   if (card.set !== MTG_LIST_SET) return undefined;
   const m = /^([A-Za-z0-9]+)-(.+)$/.exec(card.num);
   if (!m) return undefined;
@@ -52,8 +56,22 @@ export function listOriginal(card: CatalogCard, index: CatalogIndex): CatalogCar
 }
 
 /** The List's reprint of this printing, when there is one. */
-export function listReprint(card: CatalogCard, index: CatalogIndex): CatalogCard | undefined {
+export function listReprint(card: CatalogCard, index: CardLookup): CatalogCard | undefined {
   if (isListSet(card.set)) return undefined;
   const reprint = index.cardsById.get(`${MTG_ID_PREFIX}${MTG_LIST_SET}-${card.set.toUpperCase()}-${card.num}`);
   return reprint && reprint.oid === card.oid ? reprint : undefined;
+}
+
+/**
+ * The printing a scan cannot tell from this one, with the question that does. A List card carries
+ * the set code and collector number of the printing it reprints, so the scanner reads the two alike:
+ * only the planeswalker symbol, which it does not look for, sets them apart. Undefined for a
+ * printing with no such twin, which is most of them.
+ */
+export function listTwin(card: CatalogCard, index: CardLookup): ScanTwin | undefined {
+  const reprint = listReprint(card, index);
+  if (reprint) return { card: reprint, ask: `Is there ${LIST_MARK}? Then it is the copy from The List:` };
+  const original = listOriginal(card, index);
+  if (original) return { card: original, ask: 'No small planeswalker symbol in the bottom-left corner? Then it is the original printing:' };
+  return undefined;
 }
