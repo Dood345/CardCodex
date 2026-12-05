@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   # A change to the builder is published at once, not a day later.
   push:
-    branches: ["main", "price-estimates"]
+    branches: ["main"]
     paths:
       - "scripts/build-prices.mjs"
       - "scripts/price-sources.mjs"

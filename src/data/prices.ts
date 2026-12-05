@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useCatalog } from '@/app/context';
 import { useSettings } from '@/app/settings';
-import { MTG_ID_PREFIX, YGO_ID_PREFIX, type GameId } from '@/games/ids';
+import { gameOfId, MTG_ID_PREFIX, YGO_ID_PREFIX, type GameId } from '@/games/ids';
 import { basePrice, finishPrices, ownedValue, parsePriceFile, type FinishPrice, type PriceFile } from '@/prices/format';
 import { db, type CollectionEntry } from './db';
 
@@ -150,6 +150,7 @@ export function usePriceState(game: GameId): PriceState {
 
 /** What the pages read: the prices of the active game's cards. */
 export interface Prices {
+  game: GameId;
   /** When the source last refreshed the prices (ISO). */
   asOf: string;
   source: string;
@@ -162,8 +163,10 @@ export interface Prices {
 }
 
 export function pricesOf(game: GameId, file: PriceFile): Prices {
-  const of = (cardId: string) => finishPrices(file, priceKey(game, cardId));
+  // The collection holds every game's cards: another game's card has no price here, whatever its id looks like.
+  const of = (cardId: string) => (gameOfId(cardId) === game ? finishPrices(file, priceKey(game, cardId)) : []);
   return {
+    game,
     asOf: file.asOf,
     source: file.source,
     of,
@@ -194,13 +197,16 @@ export function formatAsOf(asOf: string): string {
   return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** The sum of what the owned copies of `cards` are estimated at, and how many of the owned cards have a price. */
+/**
+ * The sum of what the owned copies are estimated at, and how many of the owned cards have a price.
+ * Only the cards of the prices' own game count: the collection holds the other games' cards too.
+ */
 export function collectionValue(prices: Prices, entries: Iterable<CollectionEntry | undefined>): { cents: number; priced: number; owned: number } {
   let cents = 0;
   let priced = 0;
   let owned = 0;
   for (const e of entries) {
-    if (!e || e.qty <= 0) continue;
+    if (!e || e.qty <= 0 || gameOfId(e.cardId) !== prices.game) continue;
     owned++;
     const v = prices.owned(e);
     if (v === undefined) continue;

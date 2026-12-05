@@ -54,8 +54,9 @@ describe('pricesOf', () => {
     ]);
     expect(prices.each('mtg:lea-161')).toBe(45000);
     expect(prices.each('mtg:pvan-104')).toBeUndefined();
-    // Another game's card with the same key is not this game's card.
-    expect(prices.of('lea-161')).toHaveLength(1);
+    // A Pokémon card whose id happens to read like a Magic key is not this game's card.
+    expect(prices.of('lea-161')).toEqual([]);
+    expect(prices.of('ygo:lea-161')).toEqual([]);
   });
 
   it('values the owned copies of an entry', () => {
@@ -68,6 +69,8 @@ describe('pricesOf', () => {
   it('adds a collection up and says how much of it has a price', () => {
     const entries = [entry('mtg:m10-146', 4), entry('mtg:lea-161', 1), entry('mtg:pvan-104', 2), entry('mtg:isd-51', 0)];
     expect(collectionValue(prices, entries)).toEqual({ cents: 45500, priced: 2, owned: 3 });
+    // The other games' cards in the same collection are not counted, priced or not.
+    expect(collectionValue(prices, [...entries, entry('sv01-001', 9), entry('lea-161', 2), entry('ygo:LOB-001', 1)])).toEqual({ cents: 45500, priced: 2, owned: 3 });
   });
 });
 
