@@ -12,6 +12,7 @@
  */
 import type { CardCategory, Catalog, CatalogCard, CatalogSet } from '@/data/types';
 import { MTG_ID_PREFIX } from '../ids';
+import { MTG_PRINT_COMMEMORATIVE, MTG_PRINT_NO_PICTURE, MTG_PRINT_OVERSIZED } from './scryfall';
 
 export interface MtgSetRow {
   /** Lowercase Scryfall set code ("lea", "blb"); also the set id. */
@@ -42,10 +43,19 @@ export interface MtgCardRow {
   loy?: string;
   /** Battle defense. */
   def?: string;
+  /**
+   * What the card is when it is not a card a deck is built from: "Token", "Emblem", "Art card", "Vanguard",
+   * "Plane", "Phenomenon", "Scheme", "Dungeon" or "Insert" (see extraKind in ./scryfall.ts). Absent for a game card.
+   */
+  x?: string;
 }
 
-/** [card index, set index, collector number, rarity letter, Scryfall card id, artist index (-1 = none)] */
-export type MtgPrintingRow = [number, number, string, string, string, number];
+/**
+ * [card index, set index, collector number, rarity letter, Scryfall card id, artist index (-1 = none)], then,
+ * only where they say something: the printing's marks (MTG_PRINT_* bits in ./scryfall.ts: oversized, no picture,
+ * commemorative) and the language code of a printing that is not English ("ja", "es").
+ */
+export type MtgPrintingRow = [number, number, string, string, string, number, number?, string?];
 
 export interface MtgCatalogFile {
   version: number;
@@ -60,6 +70,29 @@ export interface MtgCatalogFile {
 /** WUBRG letter → color name; the names are what `CatalogCard.types` holds. */
 export const MTG_COLORS: Record<string, string> = { W: 'White', U: 'Blue', B: 'Black', R: 'Red', G: 'Green' };
 export const MTG_COLORLESS = 'Colorless';
+
+/** Scryfall language code → the name shown on a printing that is not English. */
+export const MTG_LANGUAGES: Record<string, string> = {
+  es: 'Spanish',
+  fr: 'French',
+  de: 'German',
+  it: 'Italian',
+  pt: 'Portuguese',
+  ja: 'Japanese',
+  ko: 'Korean',
+  ru: 'Russian',
+  zhs: 'Simplified Chinese',
+  zht: 'Traditional Chinese',
+  he: 'Hebrew',
+  la: 'Latin',
+  grc: 'Ancient Greek',
+  ar: 'Arabic',
+  sa: 'Sanskrit',
+  ph: 'Phyrexian',
+  qya: 'Quenya',
+  tlh: 'Klingon',
+  dw: 'Dwarvish',
+};
 
 /** Scryfall rarity → one letter in the file; expanded back by `expandMtgCatalog`. */
 export const MTG_RARITY: Record<string, string> = {
@@ -76,7 +109,9 @@ export const MTG_RARITY: Record<string, string> = {
  * whatever else it is (artifact creatures, Dryad Arbor), a land is a Land
  * (artifact lands, Urza's Saga), then Planeswalker, Battle, Instant, Sorcery,
  * Artifact, Enchantment. Double-faced cards are judged by the front face.
- * Anything else (Conspiracy, Dungeon, Stickers…) is "Other".
+ * Anything else (Conspiracy, Stickers…) is "Other", and so is every extra
+ * (tokens, emblems, art cards, Vanguard, planes, schemes: `MtgCardRow.x`),
+ * which expandMtgCatalog decides before asking here.
  */
 export function mtgCategory(typeLine: string): CardCategory {
   const front = typeLine.split(' // ')[0];
@@ -121,7 +156,7 @@ export function expandMtgCatalog(file: MtgCatalogFile): Catalog {
   });
 
   const cards: CatalogCard[] = [];
-  for (const [ci, si, num, rarity, sid, ai] of file.printings) {
+  for (const [ci, si, num, rarity, sid, ai, marks = 0, lang] of file.printings) {
     const row = file.cards[ci];
     const set = sets[si];
     if (!row || !set) continue;
@@ -130,7 +165,8 @@ export function expandMtgCatalog(file: MtgCatalogFile): Catalog {
       set: set.id,
       num,
       name: row.name,
-      cat: mtgCategory(row.tl),
+      // An extra (a token, an art card, a Vanguard card…) is never one of the deck categories, whatever its type line says.
+      cat: row.x ? 'Other' : mtgCategory(row.tl),
       types: row.col ? [...row.col].map((l) => MTG_COLORS[l] ?? l) : [MTG_COLORLESS],
       sid,
       oid: row.oid,
@@ -146,6 +182,11 @@ export function expandMtgCatalog(file: MtgCatalogFile): Catalog {
     if (row.def !== undefined) card.dfn = row.def;
     const artist = ai >= 0 ? file.artists[ai] : undefined;
     if (artist) card.artist = artist;
+    if (row.x) card.kind = row.x;
+    if (marks & MTG_PRINT_OVERSIZED) card.big = true;
+    if (marks & MTG_PRINT_NO_PICTURE) card.noimg = true;
+    if (marks & MTG_PRINT_COMMEMORATIVE) card.memo = true;
+    if (lang) card.lang = MTG_LANGUAGES[lang] ?? lang.toUpperCase();
     cards.push(card);
   }
 

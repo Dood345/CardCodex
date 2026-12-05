@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildIndex } from '@/data/catalog';
+import { buildIndex, printingRank } from '@/data/catalog';
 import { groupsOf } from '@/data/collection';
 import { decodeDeck, encodeDeck, DECK_LINK_PREFIX } from '@/data/deck-code';
 import { decodeDeckText, encodeDeckFile } from '@/data/deck-file';
@@ -10,10 +10,10 @@ import { cardImageUrl } from '@/data/types';
 import { isDefaultRules, MTG_COMMANDER_RULES, MTG_DECK_RULES, POKEMON_DECK_RULES, rulesFor, sectionHint } from '../deck-rules';
 import { gameOfId, isGameId } from '../ids';
 import { expandMtgCatalog, isBasicLand, mtgCategory } from './catalog';
-import { scryfallCards, scryfallSets } from './fixture.test-util';
+import { scryfallCards, scryfallExtras, scryfallSets } from './fixture.test-util';
 import { mtg } from './index';
 import { createMtgMatcher } from './match';
-import { buildMtgCatalog, compareCollector, skipReason } from './scryfall';
+import { buildMtgCatalog, compareCollector, extraKind, MTG_PRINT_COMMEMORATIVE, MTG_PRINT_NO_PICTURE, MTG_PRINT_OVERSIZED, skipReason } from './scryfall';
 
 const built = buildMtgCatalog(scryfallCards, scryfallSets, '2026-11-02T00:00:00Z');
 const file = built.file;
@@ -21,16 +21,11 @@ const catalog = expandMtgCatalog(file);
 const byId = new Map(catalog.cards.map((c) => [c.id, c]));
 
 describe('buildMtgCatalog (Scryfall → file)', () => {
-  it('keeps English paper game cards and says why the rest were left out', () => {
+  it('keeps every paper card and leaves out only what exists online', () => {
     expect(file.printings).toHaveLength(7);
-    expect(Object.fromEntries(built.skipped)).toEqual({
-      'not English': 1,
-      'digital only': 1,
-      'token set': 1,
-      'memorabilia set': 1,
-      'art_series layout': 1,
-      oversized: 1,
-    });
+    expect(Object.fromEntries(built.skipped)).toEqual({ 'digital only': 1 });
+    // An ordinary printing stays six fields long.
+    for (const p of file.printings) expect(p).toHaveLength(6);
   });
 
   it('makes one row per Oracle card, sorted by name, and one per printing', () => {
@@ -90,8 +85,12 @@ describe('buildMtgCatalog (Scryfall → file)', () => {
   it('skips by reason', () => {
     expect(skipReason(scryfallCards[0])).toBeNull();
     expect(skipReason({ ...scryfallCards[0], games: ['arena'] })).toBe('digital only');
-    expect(skipReason({ ...scryfallCards[0], set_type: 'minigame' })).toBe('minigame set');
-    expect(skipReason({ ...scryfallCards[0], layout: 'emblem' })).toBe('emblem layout');
+    expect(skipReason({ ...scryfallCards[0], digital: true })).toBe('digital only');
+    expect(skipReason({ ...scryfallCards[0], oracle_id: undefined })).toBe('no Oracle id');
+    // Paper is kept whatever it is.
+    for (const c of scryfallExtras) expect(skipReason(c)).toBeNull();
+    expect(skipReason({ ...scryfallCards[0], set_type: 'minigame' })).toBeNull();
+    expect(skipReason({ ...scryfallCards[0], layout: 'emblem' })).toBeNull();
   });
 
   it('sorts collector numbers numerically, then the rest', () => {
@@ -147,6 +146,98 @@ describe('expandMtgCatalog (file → Catalog)', () => {
   it('counts an Oracle card once in the collection stats', () => {
     expect(groupsOf(byId.get('mtg:lea-161')!)).toEqual(['4457ed35-7c10-48c8-9776-456485fdf070']);
     expect(groupsOf(byId.get('mtg:m10-146')!)).toEqual(groupsOf(byId.get('mtg:lea-161')!));
+  });
+});
+
+describe('every paper card (tokens, art cards, oversized, commemorative, not English)', () => {
+  const all = buildMtgCatalog([...scryfallCards, ...scryfallExtras], scryfallSets, '2026-12-04T00:00:00Z');
+  const cat = expandMtgCatalog(all.file);
+  const card = (id: string) => cat.cards.find((c) => c.id === id)!;
+  const index = buildIndex(cat, []);
+
+  it('keeps all of them, each in its own set', () => {
+    expect(all.file.printings).toHaveLength(15);
+    expect(Object.fromEntries(all.skipped)).toEqual({ 'digital only': 1 });
+    expect(cat.sets.map((s) => s.id)).toEqual(expect.arrayContaining(['pvan', 'tm10', 'ced', 'aisd', 'hop', '4bb', 'bchr']));
+    expect(cat.sets.find((s) => s.id === 'pvan')).toMatchObject({ name: 'Vanguard Series', total: 1 });
+  });
+
+  it('says what a card is when it is not a deck card', () => {
+    const kind = (over: object) => extraKind({ ...scryfallCards[0], ...over });
+    expect(kind({})).toBeUndefined();
+    expect(kind({ type_line: 'Token Creature — Goblin', layout: 'token' })).toBe('Token');
+    expect(kind({ type_line: 'Token', layout: 'token' })).toBe('Token');
+    expect(kind({ type_line: 'Emblem — Chandra', layout: 'emblem' })).toBe('Emblem');
+    expect(kind({ type_line: 'Card // Card', layout: 'art_series' })).toBe('Art card');
+    expect(kind({ type_line: 'Vanguard', layout: 'vanguard' })).toBe('Vanguard');
+    expect(kind({ type_line: 'Plane — Dominaria', layout: 'planar' })).toBe('Plane');
+    expect(kind({ type_line: 'Phenomenon', layout: 'planar' })).toBe('Phenomenon');
+    expect(kind({ type_line: 'Ongoing Scheme', layout: 'scheme' })).toBe('Scheme');
+    expect(kind({ type_line: 'Dungeon — Undercity // Card', layout: 'double_faced_token' })).toBe('Dungeon');
+    expect(kind({ type_line: 'Card', layout: 'front_card' })).toBe('Insert');
+    expect(kind({ type_line: 'Hero Artifact' })).toBe('Insert');
+    // A game card stays one in any printing, and a planeswalker is not a plane.
+    expect(kind({ type_line: 'Legendary Planeswalker — Jace' })).toBeUndefined();
+    expect(kind({ type_line: 'Legendary Creature — Human Hero', oversized: true, set_type: 'memorabilia' })).toBeUndefined();
+  });
+
+  it('carries the kind on the card and the marks on the printing', () => {
+    expect(card('mtg:pvan-104')).toMatchObject({ name: 'Maraxus', cat: 'Other', kind: 'Vanguard', big: true, sub: 'Vanguard', artist: 'Matthew Wilson' });
+    expect(card('mtg:tm10-5')).toMatchObject({ name: 'Goblin', cat: 'Other', kind: 'Token' });
+    expect(card('mtg:aisd-1')).toMatchObject({ name: 'Delver of Secrets', cat: 'Other', kind: 'Art card' });
+    expect(card('mtg:hop-1')).toMatchObject({ cat: 'Other', kind: 'Plane', big: true });
+    // Game cards in odd printings keep their category and their Oracle card.
+    expect(card('mtg:ced-162')).toMatchObject({ name: 'Lightning Bolt', cat: 'Instant', memo: true, oid: card('mtg:lea-161').oid });
+    expect(card('mtg:ced-162').kind).toBeUndefined();
+    expect(card('mtg:4bb-208')).toMatchObject({ cat: 'Instant', lang: 'Spanish' });
+    expect(card('mtg:bchr-9')).toMatchObject({ cat: 'Creature', lang: 'Japanese', noimg: true });
+    const row = (id: string) => all.file.printings.find((p) => `mtg:${all.file.sets[p[1]].id}-${p[2]}` === id)!;
+    expect(row('mtg:pvan-104')[6]).toBe(MTG_PRINT_OVERSIZED);
+    expect(row('mtg:ced-162')[6]).toBe(MTG_PRINT_COMMEMORATIVE);
+    expect(row('mtg:bchr-9').slice(6)).toEqual([MTG_PRINT_NO_PICTURE, 'ja']);
+    expect(row('mtg:4bb-208').slice(6)).toEqual([0, 'es']);
+    expect(row('mtg:lea-161')).toHaveLength(6);
+    // The Oracle row is read from the English printing even when the Spanish one comes first in the file.
+    const spanishFirst = buildMtgCatalog([scryfallExtras[0], ...scryfallCards], scryfallSets, '');
+    expect(spanishFirst.file.cards.find((c) => c.name === 'Lightning Bolt')).toMatchObject({ cost: '{R}', mv: 1 });
+  });
+
+  it('draws the placeholder for a printing with no picture and asks for no image', () => {
+    expect(cardImageUrl(card('mtg:bchr-9'), '', 'low')).toBeUndefined();
+    expect(cardImageUrl(card('mtg:pvan-104'), '', 'low')).toBe('https://cards.scryfall.io/grid/front/5/7/5724de5d-0a43-4b83-89cc-2d87a658964a.webp');
+  });
+
+  it('leads a name with its game cards, so a namesake token or an odd printing never stands for the card', () => {
+    expect(index.cardsByName.get('dryad arbor')?.map((c) => c.id)).toEqual(['mtg:m10-10a', 'mtg:bchr-9', 'mtg:tm10-6']);
+    expect(index.cardsByName.get('lightning bolt')?.map((c) => c.id)).toEqual(['mtg:sld-1638★', 'mtg:m10-146', 'mtg:lea-161', 'mtg:4bb-208', 'mtg:ced-162']);
+    expect(index.cardsByName.get('dryad arbor')?.map(printingRank)).toEqual([0, 1, 2]);
+    // The scanner offers the game card first for a name it reads, the token and the odd printing as alternatives.
+    const [arbor] = createMtgMatcher(cat).scanLines([{ text: 'Dryad Arbor', bbox: { x: 10, y: 10, w: 200, h: 20 }, confidence: 0.9 }]);
+    expect(arbor.card.id).toBe('mtg:m10-10a');
+    expect(arbor.alternatives.map((x) => x.card.id)).toEqual(['mtg:bchr-9', 'mtg:tm10-6']);
+    const [delver] = createMtgMatcher(cat).scanLines([{ text: 'Delver of Secrets', bbox: { x: 10, y: 10, w: 200, h: 20 }, confidence: 0.9 }]);
+    expect(delver.card.id).toBe('mtg:isd-51');
+  });
+
+  it('finds the extras by name and by kind, under Other, and keeps them out of the deck categories', () => {
+    expect(searchCards(index, 'maraxus').cards.map((c) => c.id)).toEqual(['mtg:pvan-104']);
+    expect(searchCards(index, 'vanguard').cards.map((c) => c.id)).toEqual(['mtg:pvan-104']);
+    expect(searchCards(index, 'token').cards.map((c) => c.id).sort()).toEqual(['mtg:tm10-5', 'mtg:tm10-6']);
+    expect(searchCards(index, 'oversized').cards.map((c) => c.id).sort()).toEqual(['mtg:hop-1', 'mtg:pvan-104']);
+    expect(searchCards(index, '', { cat: 'Other' }).cards.map((c) => c.id).sort()).toEqual(['mtg:aisd-1', 'mtg:hop-1', 'mtg:pvan-104', 'mtg:tm10-5', 'mtg:tm10-6']);
+    expect(searchCards(index, '', { cat: 'Creature' }).cards.map((c) => c.id).sort()).toEqual(['mtg:bchr-9', 'mtg:isd-51', 'mtg:m10-10a']);
+    expect(mtg.categories).toContain('Other');
+  });
+
+  it('shows what the printing is on the card page and counts only the card\'s own printings', () => {
+    const facts = (id: string) => Object.fromEntries(mtg.facts(card(id), cat.sets.find((s) => s.id === card(id).set)!, index).map((f) => [f.label, f.value]));
+    expect(facts('mtg:pvan-104')).toMatchObject({ Kind: 'Vanguard (not a deck card)', Type: 'Vanguard', Printing: 'Oversized', Printings: '1' });
+    expect(facts('mtg:ced-162')).toMatchObject({ Printing: 'Commemorative (not tournament legal)', Printings: '5' });
+    expect(facts('mtg:bchr-9')).toMatchObject({ Printing: 'Japanese', Printings: '2' });
+    expect(facts('mtg:tm10-6')).toMatchObject({ Kind: 'Token (not a deck card)', Printings: '1' });
+    expect(facts('mtg:lea-161').Printing).toBeUndefined();
+    expect(mtg.quickGroups!(index, 'dryad').map((g) => [g.name, g.sub, g.href])).toEqual([['Dryad Arbor', '2 printings', '/card/mtg:m10-10a']]);
+    expect(mtg.quickGroups!(index, 'gobl').map((g) => [g.name, g.sub])).toEqual([['Goblin', 'Token · 1 printing']]);
   });
 });
 

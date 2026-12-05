@@ -987,9 +987,11 @@ export function createMtgEvaluator({ index, text, format = 'any' }: MtgEvaluator
       if (options.avoid?.has(first.name)) continue;
       // Every owned printing when the player's cards count (a deck from "Only my cards" may hold no more of a printing
       // than is owned), else one printing per name, the newest (every Magic printing has a picture through its Scryfall id).
-      const owned = options.source === 'catalog' ? [] : printings.filter((c) => (options.collection.get(c.id)?.qty ?? 0) > 0);
+      // A token or an art card that shares the name is not the card, and an oversized printing cannot be shuffled in.
+      const playable = (c: CatalogCard) => c.cat !== 'Other' && !c.big && c.oid === first.oid;
+      const owned = options.source === 'catalog' ? [] : printings.filter((c) => playable(c) && (options.collection.get(c.id)?.qty ?? 0) > 0);
       if (owned.length) out.push(...owned);
-      else if (options.source !== 'collection') out.push(printings.find((c) => c.sid) ?? first);
+      else if (options.source !== 'collection') out.push(printings.find((c) => playable(c) && c.sid && !c.noimg) ?? first);
     }
     return out;
   }

@@ -171,13 +171,21 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
 
 ### Magic mode
 
-- **Sets is the browse tab** (four tabs instead of five): 626 English paper sets from Alpha to the
-  newest previews, grouped by release year, each with its binder and completion bar.
+- **Sets is the browse tab** (four tabs instead of five): about 1,000 paper sets from Alpha to the
+  newest previews, grouped by release year, each with its binder and completion bar. Token, art
+  series, promo and commemorative sets are sets of their own, as Scryfall lists them.
 - **Printings are the unit**, as for Yu-Gi-Oh!: every catalog entry is one set + collector number
-  (id `mtg:lea-161`; numbers may carry letters or `★`), about 98k printings of 34k distinct cards.
+  (id `mtg:lea-161`; numbers may carry letters or `★`), about 111k printings of 38k distinct cards.
   The Scryfall Oracle id ties the printings of a card together: a card page lists its other
-  printings, and the collection counts distinct cards by it. Tokens, art cards, gold-bordered
-  replicas, oversized cards (planes, schemes) and digital-only cards are left out.
+  printings, and the collection counts distinct cards by it.
+- **Every card printed on paper is in**, so anything in a collection can be recorded: the game
+  cards, and with them tokens, emblems, art cards, Vanguard cards, planes, schemes and the inserts
+  that come in a booster ("Kind" on the card page, "Other" in the search filters), oversized
+  printings, the commemorative sets (World Championship decks, Collectors' Edition, 30th
+  Anniversary Edition) and printings that exist only in another language ("Printing" on the card
+  page). A printing Scryfall has no picture of shows a drawn placeholder. Only cards that exist
+  solely in Magic Online or Arena are left out. The extras never enter a recommended deck, and a
+  token or an art card that shares a card's name never stands in for it.
 - **Card facts**: type line, mana cost, mana value, color, power/toughness, loyalty or defense,
   rarity, artist and the number of printings. Search understands names (either face of a
   double-faced card), type lines (`goblin`, `equipment`), set names, set codes with collector numbers
@@ -204,8 +212,8 @@ The card catalogs are prebuilt, offline snapshots in `public/data/`:
   [YGOPRODeck API](https://ygoprodeck.com/api-guide/) (two-level: cards by passcode with type,
   attribute, monster type, level, ATK/DEF, archetype; printings by set code with rarity). Expanded
   into the shared catalog shape at load time (`src/games/ygo/catalog.ts`).
-- `mtg/catalog.json` – every English paper Magic: The Gathering printing from
-  [Scryfall's bulk data](https://scryfall.com/docs/api/bulk-data) (`default_cards`; 11.4 MB, 4.3 MB
+- `mtg/catalog.json` – every paper Magic: The Gathering printing from
+  [Scryfall's bulk data](https://scryfall.com/docs/api/bulk-data) (`default_cards`; 12.8 MB, 4.8 MB
   gzipped). Two-level like the Yu-Gi-Oh! file: cards by Oracle id with type line, mana cost, mana
   value, colors, power/toughness, loyalty, defense; printings by set and collector number with
   rarity, Scryfall id (which names the image) and artist. Expanded at load time

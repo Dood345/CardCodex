@@ -74,7 +74,7 @@ Expected size: ~3.6 MB (~0.8 MB gzip) for ~14.6k cards and ~38.7k printings.
 
 ## build-mtg-catalog.mjs
 
-Builds `public/data/mtg/catalog.json` (`MtgCatalogFile` in `src/games/mtg/catalog.ts`): every English paper
+Builds `public/data/mtg/catalog.json` (`MtgCatalogFile` in `src/games/mtg/catalog.ts`): every paper
 Magic: The Gathering printing from Scryfall. Two API requests (`/bulk-data`, `/sets`) with a descriptive
 `User-Agent` and `Accept: application/json` and 150 ms between them, as Scryfall's API guidelines ask; the
 `default_cards` bulk file (~80 MB of gzipped JSON Lines, named by `/bulk-data`) comes from
@@ -83,17 +83,35 @@ The file is streamed line by line, so the ~500 MB of JSON never sits in memory a
 itself (`buildMtgCatalog` in `src/games/mtg/scryfall.ts`, tested in `src/games/mtg/catalog.test.ts`) is
 TypeScript that Node runs directly through type stripping.
 
-- Left out: non-English and digital-only cards, token / memorabilia / minigame / Alchemy sets, token,
-  emblem and art-series layouts, and oversized cards (planes, schemes, Vanguard, oversized commanders).
-  The summary line counts each reason.
+- Left out: only cards that exist solely in Magic Online or Arena (`digital`, or no `paper` among `games`).
+  Every card printed on paper is kept (111,111 printings in 1,008 sets on 2026-12-04, where the earlier
+  rules kept 98,614 in 629): until 2.1.0 the build also dropped non-English printings, token /
+  memorabilia / minigame sets, token, emblem and art-series layouts and oversized cards, which is why
+  the Vanguard card Maraxus could not be found. The build fails if a paper card is skipped.
+- What a kept card is when it is not an ordinary deck card is recorded, not guessed by the app:
+  - `cards[].x` (`extraKind`): "Token", "Emblem", "Art card", "Vanguard", "Plane", "Phenomenon",
+    "Scheme", "Dungeon" or "Insert" (substitute and checklist cards, player biographies, punch cards,
+    minigames, Hero's Path and challenge-deck cards), from the layout and the type line. Only when every
+    printing of the Oracle card is one. The app files these under the category "Other", which keeps
+    them out of recommended decks, and `build-mtg-text.mjs` writes no rules text for them.
+  - the seventh field of a printing, a bit set (`printMarks`): 1 oversized, 2 no picture at Scryfall
+    (`image_status` "missing" or "placeholder": the app draws its own placeholder and asks for no
+    image), 4 commemorative (a game card in a `memorabilia` set: World Championship decks, Collectors'
+    Edition, 30th Anniversary Edition).
+  - the eighth field: the language code of a printing that is not English (`ja`, `es`, `ph`…). The name
+    and the type line stay the English Oracle ones, read from an English printing where there is one.
+  A printing with neither stays six fields long (98 in 100).
+- The app orders the printings of a name with ordinary game cards first, then odd printings (oversized,
+  commemorative, not English), then extras (`printingRank` in `src/data/catalog.ts`), so the newest
+  printing of "Llanowar Elves" is the card and not the token that shares its name.
 - `sets`: lowercase Scryfall code as id, name and release date from `/sets` (a set only the cards name is
   synthesized from them), the number of kept printings as total; oldest first.
 - `cards`: one per Oracle id, sorted by name: name, type line, mana cost, mana value, colors (WUBRG
   letters), power/toughness, loyalty, defense. Double-faced cards take cost, colors and stats from the
   front face; reversible cards (the same card on both sides) are named once.
 - `artists`: the artist names, sorted; printings point at them.
-- `printings`: `[card, set, collector number, rarity letter, Scryfall id, artist]`, by set then collector
-  number. The app shows `https://cards.scryfall.io/{grid|display}/front/<a>/<b>/<id>.webp`.
+- `printings`: `[card, set, collector number, rarity letter, Scryfall id, artist, marks?, language?]`, by
+  set then collector number. The app shows `https://cards.scryfall.io/{grid|display}/front/<a>/<b>/<id>.webp`.
 
 Oracle text is not kept: it would take the file from 11.4 MB to 17.5 MB (4.3 → 5.8 MB gzipped).
 
