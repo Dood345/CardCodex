@@ -102,7 +102,7 @@ export default function SetsPage() {
                 g.sets.map((set) => {
                   const cards = index.cardsBySet.get(set.id) ?? [];
                   const p = progressOf(cards, collection);
-                  return <SetRow key={set.id} set={set} owned={p.owned} total={p.total} index={index} />;
+                  return <SetRow key={set.id} set={set} owned={p.owned} total={p.total} index={index} tag={game.setNote?.(set)?.tag} />;
                 })}
             </section>
           );

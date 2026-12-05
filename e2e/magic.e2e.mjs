@@ -1,7 +1,7 @@
 /**
  * Magic holds every paper card: the Vanguard card Maraxus (oversized, once left out) has its page and is
  * found by search, and a printing Scryfall has no picture of shows the drawn placeholder instead of asking
- * for an image.
+ * for an image. The List (reprints filed as a set of their own) is said to be what it is wherever it shows.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -75,6 +75,43 @@ export default [
       assert.equal(state.back, true, 'the drawn card back stands in');
       assert.equal(state.scryfall, 0, 'no image is asked for');
       assert.match((await page.run(() => Object.fromEntries([...document.querySelectorAll('.facts dt')].map((dt) => [dt.textContent.trim(), dt.nextElementSibling?.textContent.trim()])))).Printings, /^\d+$/);
+    },
+  },
+  {
+    name: 'Magic says what The List is: in the Sets list, on its set page and on both printings of a card',
+    async run({ page, base }) {
+      const mark = 'a small planeswalker symbol in the bottom-left corner';
+      await openApp(page, base, 'mtg', '#/sets');
+      const meta = await page.waitFor(() => document.querySelector('a.set-row[href$="/sets/plst"] .set-row-meta')?.textContent.trim(), { timeout: 60_000, what: 'The List in the Sets list' });
+      assert.match(meta, /^PLST · 2020 · [\d,]+ cards · reprints of older cards$/);
+      // An ordinary set carries no such tag.
+      assert.match(await page.run(() => document.querySelector('a.set-row[href$="/sets/xln"] .set-row-meta').textContent.trim()), /cards$/);
+      assert.equal(await page.run(overflowsSideways), false, 'the Sets list fits the phone width');
+
+      await openApp(page, base, 'mtg', '#/sets/plst');
+      const note = await page.waitFor(() => document.querySelector('.set-note')?.textContent.trim(), { timeout: 60_000, what: "the note on The List's page" });
+      assert.match(note, /^Reprints of cards from older sets/);
+      assert.ok(note.includes(mark), 'it says how a List card is told apart');
+      assert.equal(await page.run(overflowsSideways), false, 'the set page fits the phone width');
+
+      // The List's printing names the one it reprints, and links to it.
+      await openApp(page, base, 'mtg', '#/card/mtg:plst-XLN-91');
+      await page.waitFor(() => !!document.querySelector('.facts [data-list-note]'), { timeout: 60_000, what: 'the card page of the List printing' });
+      assert.equal((await page.run(facts)).Reprint, `From The List: a reprint of Ixalan 91. It looks like the original printing and has ${mark}.`);
+      assert.equal(await page.run(() => document.querySelector('.facts [data-list-note] a').getAttribute('href')), '#/card/mtg:xln-91');
+      assert.equal(await page.run(overflowsSideways), false, 'the card page fits the phone width');
+
+      // And the original points back at it.
+      await page.run(() => document.querySelector('.facts [data-list-note] a').click());
+      await page.waitFor(() => document.querySelector('.facts [data-list-note] a')?.getAttribute('href') === '#/card/mtg:plst-XLN-91', { what: 'the original printing, linking to the List one' });
+      const f = await page.run(facts);
+      assert.equal(f['The List'], `Reprinted on The List. A copy with ${mark} is that printing.`);
+      assert.equal(f.Reprint, undefined);
+
+      // A set without a note shows none.
+      await openApp(page, base, 'mtg', '#/sets/xln');
+      await page.waitFor(() => document.querySelectorAll('.card-grid .card-name').length > 0, { timeout: 60_000, what: 'the cards of Ixalan' });
+      assert.equal(await page.run(() => !!document.querySelector('.set-note')), false);
     },
   },
 ];

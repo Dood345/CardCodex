@@ -8,12 +8,53 @@ import { loadCatalog, type CatalogIndex } from '@/data/catalog';
 import { normalizeText } from '@/data/normalize';
 import { cardImageUrl, type CatalogCard, type CatalogSet } from '@/data/types';
 import { BinderIcon } from '@/ui/icons';
+import { href } from '@/ui/router';
 import { MTG_DECK_RULES, MTG_RULE_SETS } from '../deck-rules';
 import type { Fact, GameProfile, QuickGroup } from '../types';
 import { ManaIcon, ManaWheelIcon } from './icons';
 import { createMtgMatcher } from './match';
+import { isListSet, LIST_MARK, listOriginal, listReprint, mtgSetNote } from './the-list';
 
-function facts(card: CatalogCard, _set: CatalogSet, index: CatalogIndex): Fact[] {
+/** "Ixalan 91", linking to that printing's page. */
+function printingLink(card: CatalogCard, index: CatalogIndex) {
+  return (
+    <a className="text-link" href={href(`/card/${card.id}`)}>
+      {index.setsById.get(card.set)?.name ?? card.set.toUpperCase()} {card.num}
+    </a>
+  );
+}
+
+/** What a card page says about The List: on a List printing, and on the printing it reprints (./the-list.ts). */
+function listFact(card: CatalogCard, set: CatalogSet, index: CatalogIndex): Fact | undefined {
+  if (isListSet(card.set)) {
+    const original = listOriginal(card, index);
+    return {
+      label: 'Reprint',
+      value: (
+        <span data-list-note>
+          From {set.name}
+          {original && <>: a reprint of {printingLink(original, index)}</>}. It looks like the original printing and has {LIST_MARK}.
+        </span>
+      ),
+    };
+  }
+  const reprint = listReprint(card, index);
+  if (!reprint) return undefined;
+  return {
+    label: 'The List',
+    value: (
+      <span data-list-note>
+        Reprinted on The List. A copy with {LIST_MARK} is{' '}
+        <a className="text-link" href={href(`/card/${reprint.id}`)}>
+          that printing
+        </a>
+        .
+      </span>
+    ),
+  };
+}
+
+function facts(card: CatalogCard, set: CatalogSet, index: CatalogIndex): Fact[] {
   const out: Fact[] = [];
   if (card.kind) out.push({ label: 'Kind', value: `${card.kind} (not a deck card)` });
   if (card.sub) out.push({ label: 'Type', value: card.sub });
@@ -41,6 +82,8 @@ function facts(card: CatalogCard, _set: CatalogSet, index: CatalogIndex): Fact[]
   if (printing) out.push({ label: 'Printing', value: printing });
   const printings = (index.cardsByName.get(normalizeText(card.name)) ?? []).filter((c) => c.oid === card.oid).length || 1;
   out.push({ label: 'Printings', value: String(printings) });
+  const list = listFact(card, set, index);
+  if (list) out.push(list);
   return out;
 }
 
@@ -84,6 +127,7 @@ export const mtg: GameProfile = {
   seriesLabel: 'Year',
   groupLabel: 'distinct cards',
   facts,
+  setNote: mtgSetNote,
   quickGroups,
   text: {
     searchPlaceholder: 'Lightning Bolt, Goblin, LEA 161…',
