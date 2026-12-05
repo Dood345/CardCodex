@@ -2,7 +2,10 @@ import { useMemo } from 'react';
 import { useCatalog } from '@/app/context';
 import { useSettings } from '@/app/settings';
 import { adjustQty, useCollection, progressOf } from '@/data/collection';
-import { asListSort, sortCards, type ListSort } from '@/data/sorting';
+import { formatCardNumber } from '@/data/catalog';
+import { usePrices } from '@/data/prices';
+import { asCardSort, sortByValue, sortCards, type CardSort } from '@/data/sorting';
+import { formatCents } from '@/prices/format';
 import { setLogoUrl } from '@/data/types';
 import { CardGrid, CardTile, Chip, EmptyState, Img, ProgressBar, SetBadge, Toast, TopBar, useToast } from '@/ui/components';
 import { navigate } from '@/ui/router';
@@ -10,14 +13,17 @@ import { useSticky } from '@/ui/sticky';
 
 type Filter = 'all' | 'owned' | 'missing' | 'wanted';
 
+const priceText = (cents: number | undefined): string => (cents === undefined ? 'no price' : formatCents(cents));
+
 export default function SetPage({ id }: { id: string }) {
   const index = useCatalog();
   const collection = useCollection();
   const [settings] = useSettings();
   const [filter, setFilter] = useSticky<Filter>('set:filter', 'all');
   const [quickAdd, setQuickAdd] = useSticky('set:quickAdd', false);
-  const [storedSort, setSort] = useSticky<ListSort>('set:sort', 'natural');
-  const sort = asListSort(storedSort);
+  const prices = usePrices();
+  const [storedSort, setSort] = useSticky<CardSort>('set:sort', 'natural');
+  const sort = asCardSort(storedSort, !!prices);
   const [toast, showToast] = useToast();
   const set = index.setsById.get(id);
   const cards = useMemo(() => index.cardsBySet.get(id) ?? [], [index, id]);
@@ -32,18 +38,15 @@ export default function SetPage({ id }: { id: string }) {
   }
 
   const p = progressOf(cards, collection);
-  const visible = sortCards(
-    cards.filter((c) => {
-      const e = collection.get(c.id);
-      const owned = (e?.qty ?? 0) > 0;
-      if (filter === 'owned') return owned;
-      if (filter === 'missing') return !owned;
-      if (filter === 'wanted') return !!e?.wanted;
-      return true;
-    }),
-    sort,
-    collection,
-  );
+  const filtered = cards.filter((c) => {
+    const e = collection.get(c.id);
+    const owned = (e?.qty ?? 0) > 0;
+    if (filter === 'owned') return owned;
+    if (filter === 'missing') return !owned;
+    if (filter === 'wanted') return !!e?.wanted;
+    return true;
+  });
+  const visible = sort === 'value' && prices ? sortByValue(filtered, (c) => prices.each(c.id)) : sortCards(filtered, sort === 'value' ? 'natural' : sort, collection);
   const logo = setLogoUrl(set);
 
   return (
@@ -81,6 +84,11 @@ export default function SetPage({ id }: { id: string }) {
           <Chip active={sort === 'owned'} onClick={() => setSort('owned')}>
             Most owned
           </Chip>
+          {prices && (
+            <Chip active={sort === 'value'} onClick={() => setSort('value')}>
+              Value
+            </Chip>
+          )}
           <span className="chip-sep" />
           <Chip active={quickAdd} onClick={() => setQuickAdd((v) => !v)} color="var(--accent)">
             {quickAdd ? '✓ Tap a card = +1' : 'Quick add'}
@@ -96,6 +104,7 @@ export default function SetPage({ id }: { id: string }) {
               set={set}
               entry={collection.get(c.id)}
               dim={settings.dimMissing}
+              sub={sort === 'value' && prices ? `${formatCardNumber(c, set)} · ${priceText(prices.each(c.id))}` : undefined}
               onClick={
                 quickAdd
                   ? () => {

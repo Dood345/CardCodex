@@ -27,9 +27,10 @@ starting one.
 | `recommender.e2e.mjs` | the three card sources and their one-line explanations; "Only my cards" building from owned cards alone; in each game a deck built from an idea, kept, its Deck check and a practice hand |
 | `settings.e2e.mjs` | "How decks are recommended" for each game, the version, the Scrydex credit and link |
 | `magic.e2e.mjs` | the Vanguard card Maraxus has its page (kind, oversized, its picture) and is found by search beside Maraxus of Keld, under "Other" alone; a printing Scryfall has no picture of shows the drawn placeholder and asks for no image |
+| `values.e2e.mjs` | in each game, with a price list put on the device: a card's page lists each finish with its price and adds up the owned copies by variant, a card without a price says so, the collection shows its total and its cards dearest first, a set sorts by value; Settings names the day of the prices, and turning values off removes them |
 | `appearance.e2e.mjs` | an accent colour and the true black background apply at once and last a reload; true black stays out of the light theme; a list with a quick scroll hides the pane's own scrollbar |
 
-Twenty-two checks, about a minute on a desktop. CI runs them on every push and pull request.
+Twenty-six checks, under two minutes on a desktop. CI runs them on every push and pull request.
 
 ## What is not covered
 
@@ -39,6 +40,10 @@ Twenty-two checks, about a minute on a desktop. CI runs them on every push and p
 - **Card pictures.** They come from other hosts (TCGdex, Scrydex, YGOPRODeck, Scryfall), and a check
   that depends on someone else's server fails for reasons that are not ours. The picture rules are
   covered by unit tests (`src/data/card-images.test.ts`).
+- **The price list download.** The checks of card values put a small price list of their own on the
+  device, and every other check runs with values turned off (`openApp`), so nothing here asks GitHub
+  for the real list. What the app does with a download that fails or is not a price file is covered
+  by unit tests (`src/prices/format.test.ts`, `src/data/prices.test.ts`).
 - **The Android shell.** These run the web app; the APK is checked on the emulator (the `emulator-qa`
   skill). One thing only the shell can show: the system scrollbar Android draws on the WebView beside
   the quick scroll, which the app turns off through `ShellPlugin` (checked on the emulator, scrolled past

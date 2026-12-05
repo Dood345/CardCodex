@@ -3,11 +3,13 @@ import { useCatalog, useGame } from '@/app/context';
 import { adjustQty, setNote, toggleWanted, useCollection, useEntry } from '@/data/collection';
 import { VARIANT_KEYS, VARIANT_LABELS } from '@/data/db';
 import { formatCardNumber } from '@/data/catalog';
+import { usePrices } from '@/data/prices';
 import { cardImageUrl } from '@/data/types';
 import { normalizeText } from '@/data/normalize';
 import { AddToDeckButton } from '@/ui/AddToDeck';
 import { CardGrid, CardTile, EmptyState, Img, QtyStepper, SetBadge, TopBar, CardPlaceholder } from '@/ui/components';
 import { HeartIcon, MinusIcon, PlusIcon } from '@/ui/icons';
+import { ValuePanel } from '@/ui/ValuePanel';
 import { href } from '@/ui/router';
 
 export default function CardPage({ id }: { id: string }) {
@@ -15,6 +17,7 @@ export default function CardPage({ id }: { id: string }) {
   const game = useGame();
   const collection = useCollection();
   const entry = useEntry(id);
+  const prices = usePrices();
   const card = index.cardsById.get(id);
   const set = card ? index.setsById.get(card.set) : undefined;
   const [showVariants, setShowVariants] = useState(false);
@@ -112,6 +115,8 @@ export default function CardPage({ id }: { id: string }) {
               </div>
             )}
           </div>
+
+          <ValuePanel cardId={card.id} entry={entry} prices={prices} />
 
           <dl className="facts">
             <dt>Set</dt>

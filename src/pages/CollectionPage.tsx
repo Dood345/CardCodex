@@ -1,6 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useCatalog, useGame } from '@/app/context';
+import { formatCardNumber } from '@/data/catalog';
 import { computeStats, useCollection } from '@/data/collection';
+import { collectionValue, formatAsOf, usePrices } from '@/data/prices';
+import { sortByValue } from '@/data/sorting';
+import { formatCents } from '@/prices/format';
 import { CardGrid, CardTile, Chip, EmptyState, SetBadge, TopBar } from '@/ui/components';
 import { GameSwitch } from '@/ui/GameSwitch';
 import { GearIcon } from '@/ui/icons';
@@ -11,14 +15,21 @@ import { groupBySet, pocketsOf, type PageSize } from './collection/binder-pages'
 import { DecksTab } from './collection/DecksTab';
 
 type Tab = 'owned' | 'wanted' | 'decks';
-type View = 'sets' | 'binder';
+type View = 'sets' | 'binder' | 'value';
+
+/** How many cards the "Value" view lists at first, and adds with each "Show more". */
+const VALUE_PAGE = 120;
 
 export default function CollectionPage() {
   const index = useCatalog();
   const game = useGame();
   const collection = useCollection();
   const [tab, setTab] = useSticky<Tab>(`${game.id}:collection:tab`, 'owned');
-  const [view, setView] = useSticky<View>(`${game.id}:collection:view`, 'sets');
+  const prices = usePrices();
+  const [storedView, setView] = useSticky<View>(`${game.id}:collection:view`, 'sets');
+  // The value view needs prices: without them (turned off, not downloaded yet) the sets are shown.
+  const view: View = storedView === 'value' && !prices ? 'sets' : storedView;
+  const [valueShown, setValueShown] = useState(VALUE_PAGE);
   const [perPage, setPerPage] = useSticky<PageSize>(`${game.id}:binder:perPage`, 9);
   const [open, setOpen] = useSticky<Set<string>>(`${game.id}:collection:open`, () => new Set());
 
@@ -29,6 +40,19 @@ export default function CollectionPage() {
 
   // The binder holds the same cards in the same order, set by set.
   const pockets = useMemo(() => pocketsOf(groups), [groups]);
+
+  // What the owned copies come to, and for the wishlist what one copy of each card would cost.
+  const worth = useMemo(() => {
+    if (!prices) return null;
+    const of = (cardId: string) => (tab === 'wanted' ? prices.each(cardId) : prices.owned(collection.get(cardId)));
+    const bySet = new Map<string, number>();
+    for (const g of groups) bySet.set(g.set.id, g.cards.reduce((sum, c) => sum + (of(c.id) ?? 0), 0));
+    const ranked = sortByValue(
+      groups.flatMap((g) => g.cards.map((card) => ({ card, set: g.set }))),
+      (p) => of(p.card.id),
+    );
+    return { total: collectionValue(prices, collection.values()), bySet, ranked, of };
+  }, [prices, groups, collection, tab]);
 
   const toggle = (id: string) =>
     setOpen((prev) => {
@@ -55,6 +79,7 @@ export default function CollectionPage() {
         <div className="stat-row">
           <Stat value={stats.totalCopies} label="cards" />
           <Stat value={stats.uniqueCards} label="unique" />
+          {worth && <Stat value={formatCents(worth.total.cents, true)} label="value" />}
           <Stat value={stats.groupsOwned} label={game.groupLabel} />
           <Stat value={stats.setsTouched} label="sets" />
           <Stat value={stats.wanted} label="wanted" />
@@ -78,6 +103,11 @@ export default function CollectionPage() {
               <Chip active={view === 'binder'} onClick={() => setView('binder')}>
                 Binder
               </Chip>
+              {prices && (
+                <Chip active={view === 'value'} onClick={() => setView('value')}>
+                  Value
+                </Chip>
+              )}
             </>
           )}
         </div>
@@ -106,6 +136,36 @@ export default function CollectionPage() {
         />
       ) : view === 'binder' ? (
         <Binder pockets={pockets} collection={collection} storageKey={`${game.id}:${tab}`} perPage={perPage} onPerPage={setPerPage} />
+      ) : view === 'value' && worth && prices ? (
+        <section className="collection-group">
+          <p className="hint value-note">
+            {tab === 'owned'
+              ? `About ${formatCents(worth.total.cents)} for ${worth.total.priced.toLocaleString()} of your ${worth.total.owned.toLocaleString()} cards`
+              : 'What one copy of each card sells for'}
+            : TCGplayer market prices of {formatAsOf(prices.asOf)}, for near-mint copies. An estimate, not an offer.
+          </p>
+          <CardGrid>
+            {worth.ranked.slice(0, valueShown).map(({ card, set }) => {
+              const cents = worth.of(card.id);
+              return (
+                <CardTile
+                  key={card.id}
+                  card={card}
+                  set={set}
+                  entry={collection.get(card.id)}
+                  sub={`${cents === undefined ? 'no price' : formatCents(cents)} · ${set.abbr || formatCardNumber(card, set)}`}
+                />
+              );
+            })}
+          </CardGrid>
+          {worth.ranked.length > valueShown && (
+            <div className="btn-row value-more-row">
+              <button type="button" className="btn" onClick={() => setValueShown((n) => n + VALUE_PAGE)}>
+                Show more ({(worth.ranked.length - valueShown).toLocaleString()} left)
+              </button>
+            </div>
+          )}
+        </section>
       ) : (
         groups.map((g) => {
           const expanded = open.has(g.set.id) || groups.length <= 3;
@@ -115,8 +175,8 @@ export default function CollectionPage() {
                 <SetBadge set={g.set} size={32} />
                 <span className="group-title">{g.set.name}</span>
                 <span className="group-meta">
-                  {g.cards.length} {tab === 'owned' ? `unique · ${g.copies} ${g.copies === 1 ? 'card' : 'cards'}` : 'wanted'}{' '}
-                  {expanded ? '▾' : '▸'}
+                  {g.cards.length} {tab === 'owned' ? `unique · ${g.copies} ${g.copies === 1 ? 'card' : 'cards'}` : 'wanted'}
+                  {worth?.bySet.get(g.set.id) ? ` · ${formatCents(worth.bySet.get(g.set.id)!, true)}` : ''} {expanded ? '▾' : '▸'}
                 </span>
               </button>
               {expanded && (
@@ -134,10 +194,10 @@ export default function CollectionPage() {
   );
 }
 
-function Stat({ value, label }: { value: number; label: string }) {
+function Stat({ value, label }: { value: number | string; label: string }) {
   return (
     <div className="stat">
-      <div className="stat-value">{value.toLocaleString()}</div>
+      <div className="stat-value">{typeof value === 'number' ? value.toLocaleString() : value}</div>
       <div className="stat-label">{label}</div>
     </div>
   );

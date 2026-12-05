@@ -46,6 +46,8 @@ export interface Settings {
   tourDone: boolean;
   /** Self-hosted mirror of the YGOPRODeck image folders ("" = YGOPRODeck itself). */
   ygoImageBase: string;
+  /** Show estimated card values, from the price file the app downloads once a day (src/data/prices.ts). */
+  showPrices: boolean;
 }
 
 const KEY = 'cardcodex.settings';
@@ -65,6 +67,7 @@ const DEFAULTS: Settings = {
   autoCapture: true,
   tourDone: false,
   ygoImageBase: '',
+  showPrices: true,
 };
 
 function read(): Settings {
