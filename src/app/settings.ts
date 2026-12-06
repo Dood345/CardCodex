@@ -46,8 +46,13 @@ export interface Settings {
   tourDone: boolean;
   /** Self-hosted mirror of the YGOPRODeck image folders ("" = YGOPRODeck itself). */
   ygoImageBase: string;
-  /** Show estimated card values, from the price file the app downloads once a day (src/data/prices.ts). */
-  showPrices: boolean;
+  /**
+   * Show estimated card values, from the price file the app downloads once a day (src/data/prices.ts).
+   * Off until the user turns it on in Settings: while it is off the app shows no value anywhere and
+   * downloads and keeps no price file. (2.2.0 to 2.2.2 had this on by default under the name
+   * `showPrices`; that stored value is not read, so those installs are off too until asked.)
+   */
+  cardValues: boolean;
 }
 
 const KEY = 'cardcodex.settings';
@@ -67,7 +72,7 @@ const DEFAULTS: Settings = {
   autoCapture: true,
   tourDone: false,
   ygoImageBase: '',
-  showPrices: true,
+  cardValues: false,
 };
 
 function read(): Settings {

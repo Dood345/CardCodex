@@ -33,8 +33,8 @@ export default function SettingsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const priceState = usePriceState(game.id);
   useEffect(() => {
-    if (settings.showPrices) void refreshPrices(game.id);
-  }, [game.id, settings.showPrices]);
+    if (settings.cardValues) void refreshPrices(game.id);
+  }, [game.id, settings.cardValues]);
 
   // Pokémon cards whose picture comes from Scrydex (the ones TCGdex has none of); they share the image store with Yu-Gi-Oh!.
   const scrydexCount = useMemo(() => (game.id === 'pokemon' ? index.catalog.cards.filter((c) => isScrydexImage(c.img)).length : 0), [game.id, index]);
@@ -290,18 +290,21 @@ export default function SettingsPage() {
           <label className="setting-row">
             <span>
               Show estimated values
-              <small className="setting-note">On a card's page, in your collection and as a sort order in a set.</small>
+              <small className="setting-note">
+                On a card's page, in your collection and as a sort order in a set. Off until you turn it on: no value is shown and no price
+                list is downloaded.
+              </small>
             </span>
             <input
               type="checkbox"
-              checked={settings.showPrices}
+              checked={settings.cardValues}
               onChange={(e) => {
-                update({ showPrices: e.target.checked });
+                update({ cardValues: e.target.checked });
                 if (!e.target.checked) void clearPrices();
               }}
             />
           </label>
-          {settings.showPrices && (
+          {settings.cardValues && (
             <>
               <p className="hint" data-prices-status>
                 {priceState.stored

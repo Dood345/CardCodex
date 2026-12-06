@@ -22,8 +22,8 @@ export async function startApp() {
 
 /**
  * Open the app on `game` at `hash` ("#/sets"), tour done, and wait until its first screen is there.
- * Card values are off, so that no check waits on (or is changed by) the price list on GitHub; a check
- * of the values puts its own prices in and turns them on (values.e2e.mjs).
+ * Card values are off, as they are on a new install, so no check waits on (or is changed by) the price
+ * list on GitHub; a check of the values puts its own prices in and turns them on (values.e2e.mjs).
  */
 export async function openApp(page, base, game, hash = '#/sets') {
   await page.goto(`${base}/#/sets`);
@@ -33,7 +33,7 @@ export async function openApp(page, base, game, hash = '#/sets') {
       const s = JSON.parse(localStorage.getItem('cardcodex.settings') || '{}');
       s.tourDone = true;
       s.game = g;
-      s.showPrices = false;
+      s.cardValues = false;
       localStorage.setItem('cardcodex.settings', JSON.stringify(s));
       location.hash = h;
       location.reload();
