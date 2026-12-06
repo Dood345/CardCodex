@@ -2,8 +2,9 @@
  * Card values in the app: the day's price file of the active game (src/prices/format.ts), downloaded
  * from the repository's `prices` branch, kept on the device and read by the pages.
  *
- * The app asks nobody but that one static file for prices, at most every few hours and only while
- * "Show card values" is on. The file last downloaded stays in IndexedDB (the `kv` table), so values
+ * Values are off until turned on in Settings ("Show estimated values"). The app asks nobody but that
+ * one static file for prices, at most every few hours and only while the setting is on; while it is
+ * off no page shows a value and no price file is kept (src/main.tsx forgets one left by an earlier version). The file last downloaded stays in IndexedDB (the `kv` table), so values
  * show offline with the date they are from. A failed download changes nothing: the stored file stays.
  */
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
@@ -183,7 +184,7 @@ export function usePrices(): Prices | null {
   const game = useCatalog().game;
   const [settings] = useSettings();
   const state = usePriceState(game);
-  const on = settings.showPrices;
+  const on = settings.cardValues;
   useEffect(() => {
     if (on) void refreshPrices(game);
   }, [game, on]);

@@ -3,6 +3,7 @@
  * the owned copies come to, the collection adds itself up and can be listed dearest first, a set can be
  * sorted by value, and Settings says which day the prices are from. The checks put their own small
  * price list in (through the app's own module), so nothing here asks GitHub for the real one.
+ * Values are off until turned on in Settings: a new install shows none and downloads no price list.
  */
 import assert from 'node:assert/strict';
 import { clickByText, openApp, overflowsSideways } from './lib/app.mjs';
@@ -101,7 +102,7 @@ async function seed(page, game, hash) {
         else for (const [variant, copies] of Object.entries(n)) await col.adjustQty(cardId, copies, variant);
       }
       const s = JSON.parse(localStorage.getItem('cardcodex.settings') || '{}');
-      s.showPrices = true;
+      s.cardValues = true;
       localStorage.setItem('cardcodex.settings', JSON.stringify(s));
       location.hash = h;
       location.reload();
@@ -187,6 +188,74 @@ export default [
       await page.run(() => (location.hash = '#/collection'));
       await page.waitFor(() => document.querySelectorAll('.stat').length >= 5, { what: 'the collection stats' });
       assert.deepEqual(await page.run(() => [...document.querySelectorAll('.stat-label')].map((l) => l.textContent).filter((l) => l === 'value')), []);
+    },
+  },
+  {
+    name: 'Pokémon: card values are off until turned on in Settings, on a new install and on one that had them on by default',
+    async run({ page, base }) {
+      // A new install: no setting stored at all. An install of 2.2.0 to 2.2.2: the old on-by-default setting and a downloaded list.
+      for (const [what, stored] of [
+        ['a new install', { tourDone: true, game: 'pokemon' }],
+        ['an install that had values on by default', { tourDone: true, game: 'pokemon', showPrices: true }],
+      ]) {
+        await openApp(page, base, 'pokemon', '#/sets');
+        await page.run(
+          async (settings, file) => {
+            const prices = await import('/src/data/prices.ts');
+            const col = await import('/src/data/collection.ts');
+            await prices.storePrices('pokemon', file);
+            await col.setQty('swsh3-136', 2);
+            localStorage.setItem('cardcodex.settings', JSON.stringify(settings));
+            location.hash = '#/card/swsh3-136';
+            location.reload();
+          },
+          stored,
+          GAMES.pokemon.file,
+        );
+        await page.waitFor(() => document.querySelector('.owned-panel') && document.querySelector('#main').innerText.includes('Furret'), { timeout: 60_000, what: `the card page on ${what}` });
+        assert.equal(await page.run(() => !!document.querySelector('.value-panel')), false, `${what}: no value on the card page`);
+        assert.equal(await page.run(() => /\$\s?\d/.test(document.querySelector('#main').innerText)), false, `${what}: no dollar amount on the card page`);
+
+        await page.run(() => (location.hash = '#/collection'));
+        await page.waitFor(() => document.querySelectorAll('.stat').length >= 4 && document.querySelector('#main').innerText.includes('Furret'), { what: 'the collection' });
+        const collection = await page.run(() => ({
+          stats: [...document.querySelectorAll('.stat-label')].map((l) => l.textContent),
+          chips: [...document.querySelectorAll('#main button')].map((b) => b.textContent.trim()),
+          text: document.querySelector('#main').innerText,
+        }));
+        assert.equal(collection.stats.includes('value'), false, `${what}: no value among the collection stats`);
+        assert.equal(collection.chips.includes('Value'), false, `${what}: no Value view`);
+        assert.doesNotMatch(collection.text, /\$\s?\d/, `${what}: no dollar amount in the collection`);
+
+        await page.run(() => (location.hash = '#/sets/swsh3'));
+        await page.waitFor(() => document.querySelectorAll('.card-grid .card-tile').length > 3, { timeout: 60_000, what: 'the cards of the set' });
+        assert.equal(await page.run(() => [...document.querySelectorAll('#main button')].some((b) => b.textContent.trim() === 'Value')), false, `${what}: no Value sort in a set`);
+
+        // Nothing was asked of the price files, and the list an earlier version kept is gone.
+        const asked = await page.run(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/CardCodex/prices/')).length);
+        assert.equal(asked, 0, `${what}: no price list is downloaded`);
+        const kept = await page.waitFor(
+          async () => {
+            const { db } = await import('/src/data/db.ts');
+            return (await db.kv.toArray()).filter((r) => String(r.key).startsWith('prices:')).length === 0;
+          },
+          { what: `${what}: the stored price list to be forgotten` },
+        );
+        assert.equal(kept, true);
+
+        // Settings has the switch, off, with nothing under it but what a value is.
+        await page.run(() => (location.hash = '#/settings'));
+        const section = await page.waitFor(
+          () => {
+            const s = [...document.querySelectorAll('.settings-section')].find((x) => x.querySelector('h2')?.textContent === 'Card values');
+            return s && { on: s.querySelector('input[type=checkbox]').checked, status: !!s.querySelector('[data-prices-status]'), text: s.innerText };
+          },
+          { what: 'the Card values section of Settings' },
+        );
+        assert.equal(section.on, false, `${what}: the switch is off`);
+        assert.equal(section.status, false);
+        assert.match(section.text, /Off until you turn it on/);
+      }
     },
   },
 ];

@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { getSettings } from './app/settings';
+import { clearPrices } from './data/prices';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -8,6 +10,9 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Card values are off until turned on in Settings: a price list an earlier version downloaded by default is not kept.
+if (!getSettings().cardValues) void clearPrices();
 
 // Offline shell for the web build. The Android build serves everything
 // locally, so it does not need (or register) a service worker.

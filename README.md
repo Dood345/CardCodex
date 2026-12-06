@@ -40,8 +40,9 @@ with Capacitor. Your collection lives only on your device.
 - **Card values** – an estimate of what a card sells for, in all three games: on the card's page
   (one price per finish: normal, holofoil, reverse holo, foil, a Yu-Gi-Oh! rarity or first edition),
   as the collection's total with a **Value** view that lists your cards dearest first, and as a sort
-  order in a set. The numbers are TCGplayer market prices, refreshed once a day; the app shows the
-  day they are from. See *Card values* under *Data* for where they come from and what they are not.
+  order in a set. Off until you turn it on in Settings → Card values: until then no value is shown
+  and no price list is downloaded. The numbers are TCGplayer market prices, refreshed once a day; the
+  app shows the day they are from. See *Card values* under *Data* for where they come from and what they are not.
 - **Scan** – frame one card and tap the shutter: a full-resolution photo is read on the device (the
   card name, HP and the printed number/set code against the catalog, and the picture against the
   artwork table) and the best match is listed with its alternatives, each one tap to add; the next
@@ -300,7 +301,7 @@ The prices are not part of the app: they change daily, so they are built once a 
   `mtg.json` on this repository's `prices` branch. The branch holds only the latest files (about
   0.9 MB gzipped together) and is rewritten every run.
 - **Read** by the app from `raw.githubusercontent.com` at most every six hours while *Show estimated
-  values* is on (Settings → Card values), and kept on the device, so values show offline with the day
+  values* is on (Settings → Card values; it is off on a new install), and kept on the device, so values show offline with the day
   they are from. That one static file is the only request: the app asks no marketplace anything and
   sends nothing about your collection.
 - **Sources**: TCGplayer's market price (an average of recent sales of near-mint copies, in US
