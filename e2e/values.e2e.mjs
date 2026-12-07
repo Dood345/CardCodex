@@ -92,7 +92,7 @@ const GAMES = {
 /** Put the price list and the owned cards on the device, turn values on, and open `hash` afresh. */
 async function seed(page, game, hash) {
   const g = GAMES[game];
-  await page.run(
+  await page.leave(
     async (id, file, owned, h) => {
       const prices = await import('/src/data/prices.ts');
       const col = await import('/src/data/collection.ts');
@@ -167,7 +167,11 @@ export default [
     async run({ page, base }) {
       await openApp(page, base, 'pokemon', '#/sets');
       await seed(page, 'pokemon', '#/settings');
-      const status = await page.waitFor(() => document.querySelector('[data-prices-status]')?.innerText, { timeout: 60_000, what: 'the price list line in Settings' });
+      // The line says "No price list on this device yet." until the stored list has been read.
+      const status = await page.waitFor(() => {
+        const text = document.querySelector('[data-prices-status]')?.innerText;
+        return text && !text.startsWith('No price list') ? text : null;
+      }, { timeout: 60_000, what: 'the price list line in Settings' });
       assert.match(status, /^Pokémon prices of .*2026.*: 3 cards\. Prices made up for a browser check\.$/);
       const section = await page.run(() => [...document.querySelectorAll('.settings-section')].find((s) => s.querySelector('h2')?.textContent === 'Card values').innerText);
       assert.match(section, /an estimate, a day old at best/);
@@ -199,7 +203,7 @@ export default [
         ['an install that had values on by default', { tourDone: true, game: 'pokemon', showPrices: true }],
       ]) {
         await openApp(page, base, 'pokemon', '#/sets');
-        await page.run(
+        await page.leave(
           async (settings, file) => {
             const prices = await import('/src/data/prices.ts');
             const col = await import('/src/data/collection.ts');

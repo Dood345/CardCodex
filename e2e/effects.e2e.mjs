@@ -32,8 +32,8 @@ const travel = async (act) => {
   } else history.back();
   const gone = () => (act === 'open' ? location.hash.includes('/card/') : !location.hash.includes('/card/'));
   const t0 = performance.now();
-  // Until the page has changed and nothing of the transition is left, for two seconds at most.
-  while (performance.now() - t0 < 2000) {
+  // Until the page has changed and nothing of the transition is left (a slow machine takes its time over a long list).
+  while (performance.now() - t0 < 15_000) {
     await new Promise((r) => setTimeout(r, 16));
     nav = document.documentElement.dataset.nav ?? nav;
     const now = document.getAnimations().map((a) => a.effect?.pseudoElement).filter((p) => p?.startsWith('::view-transition'));
@@ -196,7 +196,7 @@ export default [
       assert.equal(await page.run(() => getComputedStyle(document.querySelector('.fx-banner')).animationName), 'none');
 
       // And it stays off after a reload.
-      await page.run(() => location.reload());
+      await page.leave(() => location.reload());
       await page.waitFor(() => document.readyState === 'complete' && !!document.querySelector('#main'), { what: 'the reload' });
       assert.equal(await page.run(() => document.documentElement.hasAttribute('data-fx')), false);
     },

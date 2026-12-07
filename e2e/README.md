@@ -86,8 +86,10 @@ export default [
 `page.run(fn, ...args)` runs a function in the page and returns its result; the function is sent as
 source, so it sees the page and its arguments and nothing of the file around it. `page.waitFor(fn)` polls
 until the function returns something truthy. Wait for what should appear, never for a length of time.
+A function that reloads the page goes through `page.leave(fn)`: the page can be gone before it answers.
 After a change of page, wait for something only the new page has: the address changes first and the old
 page stays on screen for a moment while the transition starts, so a selector both pages share (a Deck
-check, a stepper) would still find the old one. `page.slow(4)` runs the page four times slower from
-there on, which is how a check that only fails on CI is reproduced here.
+check, a stepper) would still find the old one. `E2E_SLOW=4 npm run e2e` runs every page four
+times slower (`page.slow(4)` does it from one point of a check on), which is how a check that only fails
+on CI is reproduced here.
 A change that touches a screen all three games share gets a check in each game.
