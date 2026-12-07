@@ -86,4 +86,7 @@ export default [
 `page.run(fn, ...args)` runs a function in the page and returns its result; the function is sent as
 source, so it sees the page and its arguments and nothing of the file around it. `page.waitFor(fn)` polls
 until the function returns something truthy. Wait for what should appear, never for a length of time.
+After a change of page, wait for something only the new page has: the address changes first and the old
+page stays on screen for a moment while the transition starts, so a selector both pages share (a Deck
+check, a stepper) would still find the old one.
 A change that touches a screen all three games share gets a check in each game.
