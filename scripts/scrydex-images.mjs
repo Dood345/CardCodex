@@ -233,11 +233,25 @@ export async function fillScrydexImages({ pending, allCards, sets, cacheDir, noC
     }
     throw new Error(`Scrydex request failed: ${err?.message ?? err}`);
   }
-  /** A text page, cached for a week. */
+  /**
+   * A text page, cached for a week. When the site does not answer and an older copy is on disk, the
+   * build goes on with that copy, and with the older copies of every other page, instead of failing
+   * (and instead of asking a site that is down several hundred times).
+   */
+  let siteDown = false;
   async function page(file, url) {
     const p = path.join(dir, file);
-    if (!noCache && fs.existsSync(p) && Date.now() - fs.statSync(p).mtimeMs < TTL_MS) return fs.readFileSync(p, 'utf8');
-    const text = (await get(url)).body.toString('utf8');
+    const have = !noCache && fs.existsSync(p);
+    if (have && (siteDown || Date.now() - fs.statSync(p).mtimeMs < TTL_MS)) return fs.readFileSync(p, 'utf8');
+    let text;
+    try {
+      text = (await get(url)).body.toString('utf8');
+    } catch (e) {
+      if (!have) throw e;
+      if (!siteDown) log(`  Scrydex does not answer (${e.message}): using the pages cached earlier, which are over a week old`);
+      siteDown = true;
+      return fs.readFileSync(p, 'utf8');
+    }
     fs.writeFileSync(p, text);
     return text;
   }

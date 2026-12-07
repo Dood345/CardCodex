@@ -124,6 +124,16 @@ The builders reuse the raw downloads in `scripts/.cache/` (gitignored); pass `--
 `npm run catalog -- --no-cache`) to pick up new sets. `builtAt` changes on every run: when it is the
 only diff, `git checkout -- public/data` instead of committing (that restores the manifest below too).
 
+`npm run catalog -- --foil-only` does one thing to the Pokémon catalog on disk: it sets each card's
+`foil` flag from the finishes TCGdex records (`variants`: 1 when a card has a holo or reverse printing
+and no normal one, 2 when it has both a normal and a holo one). No set, card or picture is looked up
+again and `builtAt` stays, so the flags can be refreshed without the rest of a rebuild (new pictures move
+the picture hashes and the deck benchmark). A full build sets the same flags. The app shows the cards
+flagged 1 as shiny (`src/games/foil.ts`).
+
+When Scrydex's site does not answer, a full build goes on with the expansion pages cached earlier, even
+when they are over a week old, and says so.
+
 ## build-prices.mjs + price-sources.mjs
 
 `npm run prices` builds the day's price files: `pokemon.json`, `ygo.json`, `mtg.json`, `index.json` and

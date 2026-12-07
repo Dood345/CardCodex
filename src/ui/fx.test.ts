@@ -9,7 +9,7 @@ vi.mock('@/data/db', () => ({
 }));
 
 import { updateSettings } from '@/app/settings';
-import { celebrateAdd, setComplete } from './fx';
+import { celebrateAdd, confetti, pixelBurst, setComplete } from './fx';
 
 const catalog: Catalog = {
   version: 1,
@@ -48,6 +48,60 @@ describe('setComplete', () => {
   it('never calls a set of one card complete', async () => {
     owned.set('b-1', 1);
     expect(await setComplete(index, card('b-1'))).toBe(false);
+  });
+});
+
+describe('digital confetti', () => {
+  // jsdom has no Web Animations: stand in for it, and keep what each pixel was told to do.
+  const flights: Keyframe[][] = [];
+  beforeEach(() => {
+    flights.length = 0;
+    Element.prototype.animate = function (frames: Keyframe[]) {
+      flights.push(frames);
+      return {} as Animation;
+    } as typeof Element.prototype.animate;
+  });
+  afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+  const px = (v: string) => Number(v.replace('px', ''));
+
+  it('throws a burst of square pixels on a grid, in steps, out of the button', () => {
+    const button = document.createElement('button');
+    button.getBoundingClientRect = () => ({ left: 101, top: 203, right: 141, bottom: 243, width: 40, height: 40, x: 101, y: 203, toJSON: () => ({}) });
+    document.body.append(button);
+    pixelBurst(button);
+    const pixels = [...document.querySelectorAll<HTMLElement>('.fx-layer .fx-pixel')];
+    expect(pixels).toHaveLength(26);
+    expect(document.querySelector('.fx-layer')!.getAttribute('aria-hidden')).toBe('true');
+    for (const p of pixels) {
+      // Every pixel starts at the middle of the button, snapped to the 5 px grid, and is one or more whole cells in size.
+      expect([px(p.style.left), px(p.style.top)]).toEqual([120, 225]);
+      expect(px(p.style.width) % 5).toBe(0);
+      expect(px(p.style.height) % 5).toBe(0);
+      expect(p.style.color).not.toBe('');
+    }
+    expect(flights).toHaveLength(26);
+    for (const frames of flights) {
+      expect(frames.every((f) => f.easing === 'steps(1, end)')).toBe(true);
+      for (const f of frames) for (const n of String(f.transform).match(/-?\d+(\.\d+)?(?=px)/g)!) expect(Math.abs(Number(n)) % 5).toBe(0);
+      expect(frames[0].transform).toBe('translate(0px, 0px)');
+      expect(frames.at(-1)!.opacity).toBe(0);
+    }
+  });
+
+  it('rains pixels from above the screen when a set is finished', () => {
+    confetti();
+    const rain = [...document.querySelectorAll<HTMLElement>('.fx-pixel.fx-confetti')];
+    expect(rain).toHaveLength(80);
+    expect(rain.every((p) => px(p.style.top) < 0)).toBe(true);
+  });
+
+  it('draws nothing while effects are off', () => {
+    updateSettings({ motion: false });
+    pixelBurst(document.body);
+    confetti();
+    expect(document.querySelector('.fx-layer')).toBeNull();
   });
 });
 

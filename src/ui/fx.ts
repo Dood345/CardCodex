@@ -1,7 +1,7 @@
 /**
- * Small celebrations, drawn straight into the document so that no page has to hold them: sparks out
- * of the button that added a card's first copy, and confetti with a banner when that copy completes
- * a set. All of it is decoration: nothing here runs while effects are off (`effectsOn`), and every
+ * Small celebrations, drawn straight into the document so that no page has to hold them: digital
+ * confetti (a burst of pixels) out of the button that added a card's first copy, and a rain of it
+ * with a banner when that copy completes a set. All of it is decoration: nothing here runs while effects are off (`effectsOn`), and every
  * element it adds removes itself.
  */
 import { effectsOn } from '@/app/settings';
@@ -9,8 +9,11 @@ import type { CatalogIndex } from '@/data/catalog';
 import { db } from '@/data/db';
 import type { CatalogCard } from '@/data/types';
 
-const SPARK_COLORS = ['var(--accent-strong)', '#ffd54a', '#ffffff'];
-const CONFETTI_COLORS = ['var(--accent-strong)', '#ffd54a', '#3ddc84', '#5aa9ff', '#c58bff', '#ff6b8a'];
+/** Screen colours: the confetti is made of pixels, not paper. */
+const PIXEL_COLORS = ['#00e5ff', '#ff3df2', '#b6ff3d', '#ffe53d', '#ffffff', 'var(--accent-strong)'];
+/** The grid the pixels sit on (CSS px): they jump from cell to cell instead of gliding. */
+const CELL = 5;
+const snap = (v: number): number => Math.round(v / CELL) * CELL;
 
 function layer(ms: number): HTMLElement {
   const el = document.createElement('div');
@@ -23,59 +26,67 @@ function layer(ms: number): HTMLElement {
 
 const canAnimate = (): boolean => typeof document !== 'undefined' && typeof Element.prototype.animate === 'function' && effectsOn();
 
-/** Sparks flying out of the middle of `from`. */
-export function sparkle(from: Element, count = 14): void {
+/** One pixel: a square, or a dash two cells long, in a screen colour with a little glow. */
+function pixel(host: HTMLElement, x: number, y: number, i: number): HTMLElement {
+  const p = document.createElement('i');
+  p.className = 'fx-pixel';
+  const cells = 1 + (i % 2);
+  const wide = i % 5 === 0;
+  p.style.width = `${CELL * cells * (wide ? 2 : 1)}px`;
+  p.style.height = `${CELL * cells}px`;
+  p.style.left = `${snap(x)}px`;
+  p.style.top = `${snap(y)}px`;
+  p.style.color = PIXEL_COLORS[i % PIXEL_COLORS.length];
+  host.append(p);
+  return p;
+}
+
+/**
+ * The path of a thrown pixel as keyframes: it flies off at (vx, vy) px/s, falls under `gravity`, and
+ * every position is snapped to the grid and held until the next one (`steps`), so it moves like
+ * something drawn on a screen. It blinks twice before it goes out.
+ */
+function flight(vx: number, vy: number, gravity: number, seconds: number, frames: number): Keyframe[] {
+  const out: Keyframe[] = [];
+  for (let f = 0; f <= frames; f++) {
+    const t = (f / frames) * seconds;
+    const blink = f === frames || f === frames - 2;
+    out.push({ transform: `translate(${snap(vx * t)}px, ${snap(vy * t + 0.5 * gravity * t * t)}px)`, opacity: blink ? 0 : 1, easing: 'steps(1, end)' });
+  }
+  return out;
+}
+
+/** Digital confetti: a burst of pixels thrown up and out of the middle of `from`, falling as they go. */
+export function pixelBurst(from: Element, count = 26): void {
   if (!canAnimate()) return;
   const r = from.getBoundingClientRect();
   const x = r.left + r.width / 2;
   const y = r.top + r.height / 2;
-  const host = layer(1000);
-  const turn = Math.random() * Math.PI;
+  const host = layer(1400);
   for (let i = 0; i < count; i++) {
-    const s = document.createElement('i');
-    s.className = 'fx-spark';
-    s.style.left = `${x}px`;
-    s.style.top = `${y}px`;
-    s.style.background = SPARK_COLORS[i % SPARK_COLORS.length];
-    const angle = turn + (i / count) * Math.PI * 2;
-    const far = 34 + Math.random() * 40;
-    const dx = Math.cos(angle) * far;
-    const dy = Math.sin(angle) * far;
-    const size = 0.8 + Math.random() * 0.7;
-    host.append(s);
-    s.animate(
-      [
-        { transform: 'translate(-50%, -50%) scale(0.4) rotate(0deg)', opacity: 1, easing: 'cubic-bezier(0.15, 0.8, 0.3, 1)' },
-        { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${size}) rotate(90deg)`, opacity: 1, offset: 0.55, easing: 'ease-in' },
-        { transform: `translate(calc(-50% + ${dx * 1.25}px), calc(-50% + ${dy * 1.25 + 10}px)) scale(0) rotate(180deg)`, opacity: 0 },
-      ],
-      { duration: 560 + Math.random() * 260, fill: 'forwards' },
-    );
+    // A fan that opens upward, a few thrown low to the sides.
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.5;
+    const speed = 110 + Math.random() * 170;
+    const seconds = 0.65 + Math.random() * 0.45;
+    pixel(host, x, y, i).animate(flight(Math.cos(angle) * speed, Math.sin(angle) * speed, 620, seconds, 12), { duration: seconds * 1000, fill: 'forwards' });
   }
 }
 
-/** Confetti falling over the whole screen, once. */
-export function confetti(count = 70): void {
+/** Digital confetti over the whole screen, once: pixels raining down in steps. */
+export function confetti(count = 80): void {
   if (!canAnimate()) return;
-  const host = layer(2600);
+  const host = layer(3000);
   const w = window.innerWidth;
   const h = window.innerHeight;
   for (let i = 0; i < count; i++) {
-    const p = document.createElement('i');
-    p.className = 'fx-confetti';
-    p.style.left = `${Math.random() * w}px`;
-    p.style.background = CONFETTI_COLORS[i % CONFETTI_COLORS.length];
-    host.append(p);
-    const drift = (Math.random() - 0.5) * 160;
-    const spin = (Math.random() - 0.5) * 1080;
-    p.animate(
-      [
-        { transform: 'translate(0, -24px) rotate(0deg)', opacity: 1 },
-        { transform: `translate(${drift * 0.6}px, ${h * 0.6}px) rotate(${spin * 0.6}deg)`, opacity: 1, offset: 0.7 },
-        { transform: `translate(${drift}px, ${h + 30}px) rotate(${spin}deg)`, opacity: 0 },
-      ],
-      { duration: 1500 + Math.random() * 900, delay: Math.random() * 350, easing: 'cubic-bezier(0.3, 0.6, 0.6, 1)', fill: 'both' },
-    );
+    const seconds = 1.5 + Math.random() * 0.9;
+    const p = pixel(host, Math.random() * w, -CELL * 3, i);
+    p.classList.add('fx-confetti');
+    p.animate(flight((Math.random() - 0.5) * 90, (h + 40) / seconds / 1.6, ((h + 40) / (seconds * seconds)) * 0.75, seconds, 26), {
+      duration: seconds * 1000,
+      delay: Math.random() * 400,
+      fill: 'both',
+    });
   }
 }
 
@@ -100,12 +111,13 @@ export async function setComplete(index: CatalogIndex, card: CatalogCard): Promi
 }
 
 /**
- * A copy of `card` was just added and `before` copies were owned until then. The first copy gets
- * sparks out of `from`; when it was the last card its set lacked, confetti and a banner follow.
+ * A copy of `card` was just added and `before` copies were owned until then. The first copy gets a
+ * burst of digital confetti out of `from`; when it was the last card its set lacked, a rain of it and a
+ * banner follow.
  */
 export async function celebrateAdd(index: CatalogIndex | null, card: CatalogCard | undefined, before: number, from?: Element | null): Promise<void> {
   if (before > 0) return;
-  if (from) sparkle(from);
+  if (from) pixelBurst(from);
   if (!index || !card) return;
   try {
     if (!(await setComplete(index, card))) return;

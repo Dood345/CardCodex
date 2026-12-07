@@ -73,6 +73,12 @@ export interface CatalogCard {
   /** Rarity string as given by the source, e.g. "Common", "Double Rare", "Ultra Rare / Ultimate Rare". */
   rarity?: string;
   /**
+   * Foil finishes (Pokémon, from TCGdex's `variants`): 1 when every copy has foil (a holo or reverse
+   * printing and no normal one), 2 when the card was printed both plain and holo. Absent otherwise.
+   * See src/games/foil.ts for what is shown as shiny.
+   */
+  foil?: 1 | 2;
+  /**
    * Image flag (Pokémon). When true the image lives at the predictable TCGdex
    * path `${ASSETS}/${series}/${set}/${num}/{low|high}.webp` (see cardImageUrl).
    * When a string, it is a full base URL that must be used instead: a TCGdex
