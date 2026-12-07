@@ -23,6 +23,7 @@ starting one.
 | File | Checks |
 | --- | --- |
 | `boot.e2e.mjs` | Pokémon, Yu-Gi-Oh! and Magic each open on their sets, and a set opens to its cards |
+| `pictures.e2e.mjs` | a Yu-Gi-Oh! card page says its picture is a rendering shared by every printing (and how many artworks the card has), the scan results say to go by the set code and show it whole beside a long set name, and Pokémon and Magic card pages, which show the printing itself, say nothing |
 | `decks.e2e.mjs` | the copy-limit reminder in all three games; twelve old Special Darkness Energy flagged, explained and switched to basic Energy with the owned copies; a mixed deck not flagged; the large card view from a deck line |
 | `recommender.e2e.mjs` | the three card sources and their one-line explanations; "Only my cards" building from owned cards alone; in each game a deck built from an idea, kept, its Deck check and a practice hand |
 | `settings.e2e.mjs` | "How decks are recommended" for each game, the version, the Scrydex credit and link |
@@ -30,7 +31,7 @@ starting one.
 | `values.e2e.mjs` | in each game, with a price list put on the device: a card's page lists each finish with its price and adds up the owned copies by variant, a card without a price says so, the collection shows its total and its cards dearest first, a set sorts by value; Settings names the day of the prices, and turning values off removes them; a new install, and one that had values on by default, shows no value anywhere, downloads no price list and keeps none |
 | `appearance.e2e.mjs` | an accent colour and the true black background apply at once and last a reload; true black stays out of the light theme; a list with a quick scroll hides the pane's own scrollbar |
 
-Twenty-nine checks, under two minutes on a desktop. CI runs them on every push and pull request.
+Thirty checks, under two minutes on a desktop. CI runs them on every push and pull request.
 
 ## What is not covered
 

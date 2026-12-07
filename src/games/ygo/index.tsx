@@ -2,6 +2,12 @@
  * Yu-Gi-Oh! TCG profile. Archetype-first browsing, one catalog card per
  * printing (set code), images from YGOPRODeck stored on the device after the
  * first view (their guide forbids hotlinking), passcode + set code scanning.
+ *
+ * The pictures are YGOPRODeck's renderings: one per card (passcode) in the current card layout,
+ * with a 2020 copyright line and no set code. They are not scans of a printing, so a 2002 copy
+ * with the old frame, or one with another of the card's artworks, does not look like its picture.
+ * The card page says so (`pictureFact`) and so does the list of scan results (`scanPictureNote`);
+ * the source does not say which artwork a printing has.
  */
 import { loadCatalog, type CatalogIndex } from '@/data/catalog';
 import { normalizeText } from '@/data/normalize';
@@ -55,8 +61,25 @@ function facts(card: CatalogCard, _set: CatalogSet, index: CatalogIndex): Fact[]
   if (card.rarity) out.push({ label: 'Rarity', value: card.rarity });
   if (card.pc !== undefined) {
     out.push({ label: 'Passcode', value: <span className="mono">{String(card.pc).padStart(8, '0')}</span> });
+    out.push(pictureFact(card));
   }
   return out;
+}
+
+/** What the picture on a Yu-Gi-Oh! card page is, since it is not a picture of the printing. */
+function pictureFact(card: CatalogCard): Fact {
+  const artworks = (card.alt?.length ?? 0) + 1;
+  return {
+    label: 'Picture',
+    value: (
+      <span data-picture-note>
+        A modern rendering of the card from YGOPRODeck, the same for every printing, not a scan of this one. Your copy can
+        look different: an older frame and wording, another year in the copyright line
+        {artworks > 1 ? `, or another of this card's ${artworks} artworks` : ''}. The set code under the artwork is what
+        names the printing.
+      </span>
+    ),
+  };
 }
 
 /** The archetype's most reprinted card: a stable, recognisable thumbnail. */
@@ -127,6 +150,7 @@ export const ygo: GameProfile = {
       'Hold a card inside the frame. The set code under the artwork names the exact printing and the passcode at the bottom-left names the card; keep both sharp.',
     scanPhotoHint:
       'Fill the frame with one card, keep it flat and well lit, and make sure the set code under the artwork and the small passcode at the bottom-left are sharp.',
+    scanPictureNote: 'The pictures are modern renderings, the same for every printing of a card: tell printings apart by the set code.',
     tourWelcome:
       'A binder for your Yu-Gi-Oh! collection, printing by printing. This quick tour shows the five tabs; skip it any time and restart it from Settings, where you can also switch back to Pokémon.',
     tourBrowseTitle: 'Archetypes',

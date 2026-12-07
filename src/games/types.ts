@@ -61,6 +61,8 @@ export interface GameText {
   scanHint: string;
   /** Hint when a photo yields no match. */
   scanPhotoHint: string;
+  /** Said above the scan results when the pictures there cannot tell printings apart (Yu-Gi-Oh!: one rendering per card). */
+  scanPictureNote?: string;
   tourWelcome: string;
   tourBrowseTitle: string;
   tourBrowse: string;

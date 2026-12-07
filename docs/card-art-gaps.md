@@ -362,3 +362,43 @@ Energy cards, and those cards cannot be matched by the scanner's picture path.
   checked by eye, about 710 only by the placeholder test (same sets as the 68, so the risk is a numbering shift inside a set).
 - Reproduce with `node scripts/probe-card-images.mjs measure|tcgdex|census|scrydex|tiers|ygo|mtg`; the numbers above come from the
   cached runs of 2026-11-08 (`scripts/.cache/probe/tiers.json`).
+
+## 7. Yu-Gi-Oh!: a picture per printing (2026-12-06)
+
+Reported by the owner after scanning cards from the first English sets: every printing of a card shows the
+same picture, and it does not look like the card in hand.
+
+**Cause.** The app names a Yu-Gi-Oh! picture by passcode (`cardImageUrl`), and YGOPRODeck has one picture per
+card: a rendering in the current card layout that carries "©2020 Studio Dice/SHUEISHA, TV TOKYO, KONAMI" and
+"Replica - Not for use in Sanctioned Tournaments", no set code and no passcode. Their API guide documents
+images only in `card_images` (per card, alternate artworks included); `card_sets` has no image field,
+`tcgplayer_data` "has been removed", and nothing says which artwork a printing has. 125 cards in the catalog
+have more than one artwork; the picture is always the first. Legend of Blue Eyes' Blue-Eyes White Dragon
+(`LOB-001`) is printed with another artwork than the one shown.
+
+**Sources of a picture per printing, with the terms read on 2026-12-06.**
+
+- **TCGplayer product pictures** (`tcgplayer-cdn.tcgplayer.com/product/<productId>_200w.jpg`, the `imageUrl`
+  TCGCSV documents; `_in_1000x1000` for a larger one). The price build already joins printings to products
+  by the printed code: 37,727 of 38,832 printings have a product (5,006 of them several, one per rarity).
+  Looked at `LOB-001` (product 21792) and `SDK-001` (22657): scans of those printings, old frame, their own
+  artwork. Terms of Service (updated 2023-09-27): "All of the content found on TCGplayer.com and websites under
+  the TCGplayer.com domain, including graphics, text, buttons, logos, video, audio, downloadable files, pricing
+  information and card databases, are the property of TCGplayer, Inc." and "You agree not to crawl, scrape or
+  spider any of our websites without express permission from us." Nothing grants a third party the pictures.
+  TCGCSV's FAQ, on image rights: "For the most part, you can't. Card game copyright is an extremely nebulous
+  grey area." and "Digital binder and deckbuilding tools generally seem to be allowed to use the images as
+  well." That is TCGCSV's observation, not TCGplayer's permission. **Needs written permission from TCGplayer
+  before the app uses them; nothing was sent.**
+- **Yugipedia** (scans in its card galleries). General disclaimer: "Any images, whose copyright belongs to the
+  said companies or people are used on Yugipedia under the United States fair use policy" and "The use of such
+  images on this site for personal benefit is not allowed." Its API page allows automated reads of the wiki
+  (descriptive User-Agent with contact details, one request per second, cache for 30 days) and says nothing
+  about reusing images; scripted fetches of the site were answered 403. **No.**
+- **Scrydex**, whose permission covers the Pokémon pictures: its expansion lists are Pokémon, Lorcana, Magic,
+  Gundam, One Piece and Riftbound. No Yu-Gi-Oh!.
+
+**What the app does instead (2.2.4).** It says what the picture is: a "Picture" line on every Yu-Gi-Oh! card
+page (with the number of artworks when the card has several), a line above the scan results, and the set code
+kept whole in the scan lists, since the code is what tells printings apart. Pokémon and Magic show the
+printing itself and say nothing.
