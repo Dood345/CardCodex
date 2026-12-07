@@ -169,6 +169,12 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
   fourth shows a reminder. Side cards travel in shared decks and deck files; an older CardCodex
   opening such a deck puts them in the deck proper.
 - **Images** come from [YGOPRODeck](https://ygoprodeck.com), whose API guide forbids hotlinking.
+  They are YGOPRODeck's renderings, one per card in today's card layout, not scans: every printing
+  of a card shows the same picture, so a 2002 copy with the old frame (or with another of the card's
+  artworks) does not look like it. The card page says so under "Picture", the scan results say to go
+  by the set code, and the scan lists keep that code whole beside a long set name. Pictures of each
+  printing exist elsewhere, but under terms that do not allow the app to show them
+  (`docs/card-art-gaps.md`, "Yu-Gi-Oh!: a picture per printing").
   On Android every image is therefore downloaded once (through Capacitor's native HTTP bridge) and
   stored in the app's IndexedDB, bounded to ~8,000 images with least-recently-used eviction; in a
   browser the images cannot be read by script (no CORS), so the browser's own HTTP cache and the

@@ -14,6 +14,25 @@ import type { IconProps } from '@/games/types';
 import { Sheet } from '@/ui/components';
 import { PlusIcon } from '@/ui/icons';
 
+/**
+ * "Set name · number" under a card's name in the scan lists. On a line that is too long the set name
+ * is cut short and never the number: the number (a Yu-Gi-Oh! set code above all, where every printing
+ * of a card shows the same picture) is what tells one printing from another.
+ */
+export function PrintingLine({ card, set, after = '', inline = false, className = 'cand-sub' }: { card: CatalogCard; set: CatalogSet; after?: string; inline?: boolean; className?: string }) {
+  const Tag = inline ? 'span' : 'div';
+  return (
+    <Tag className={`${className} cand-printing`}>
+      <span className="cand-set">{set.name}</span>
+      <span className="cand-num">
+        {' · '}
+        {formatCardNumber(card, set)}
+        {after}
+      </span>
+    </Tag>
+  );
+}
+
 
 /**
  * The English OCR model ships with the app (public/tessdata/eng.traineddata.gz,
@@ -188,10 +207,7 @@ export function CandidateRow({
       <img src={cardImageUrl(card, set.series, 'low')} alt="" />
       <div className="cand-body" onClick={onCorrect} role="button" tabIndex={0}>
         <div className="cand-name">{card.name}</div>
-        <div className="cand-sub">
-          {set.name} · {formatCardNumber(card, set)}
-          {owned ? ` · own ${owned}` : ''}
-        </div>
+        <PrintingLine card={card} set={set} after={owned ? ` · own ${owned}` : ''} />
         <div className="cand-sub">
           {Math.round(score * 100)}%{scoreLabel ? ` ${scoreLabel}` : ''} · {evidence.join(', ') || 'tap to choose'}
         </div>
@@ -250,9 +266,7 @@ export function CorrectionSheet({
       <img src={cardImageUrl(o.card, o.set.series, 'low')} alt="" />
       <div className="cand-body">
         <div className="cand-name">{o.card.name}</div>
-        <div className="cand-sub">
-          {o.set.name} · {formatCardNumber(o.card, o.set)}
-        </div>
+        <PrintingLine card={o.card} set={o.set} />
         {o.evidence.length > 0 && <div className="cand-sub">{o.evidence.join(', ')}</div>}
       </div>
       <span className="cand-score">{i === 0 && o.card.id === current ? 'current' : `${Math.round(o.score * 100)}%`}</span>
@@ -285,9 +299,7 @@ export function CorrectionSheet({
                 <img src={cardImageUrl(c, set.series, 'low')} alt="" />
                 <div className="cand-body">
                   <div className="cand-name">{c.name}</div>
-                  <div className="cand-sub">
-                    {set.name} · {formatCardNumber(c, set)}
-                  </div>
+                  <PrintingLine card={c} set={set} />
                 </div>
               </button>
             );

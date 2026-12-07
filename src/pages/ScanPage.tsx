@@ -53,6 +53,7 @@ import {
   CameraPlaceholder,
   CandidateRow,
   CorrectionSheet,
+  PrintingLine,
   ScanArt,
   containTransform,
   useViewSize,
@@ -587,11 +588,7 @@ export default function ScanPage() {
                     {thumb && <img className="chip-thumb" src={thumb} alt="" />}
                     <span className="chip-text">
                       <span>{r.card.name}</span>
-                      <span className="chip-sub">
-                        {r.set.name} · {formatCardNumber(r.card, r.set)}
-                        {owned ? ` · own ${owned}` : ''}
-                        {!r.confident ? ' · ?' : ''}
-                      </span>
+                      <PrintingLine card={r.card} set={r.set} after={`${owned ? ` · own ${owned}` : ''}${!r.confident ? ' · ?' : ''}`} inline className="chip-sub" />
                     </span>
                     <span className="chip-add">{added ? <CheckIcon size={16} /> : <PlusIcon size={16} />}</span>
                   </button>
@@ -660,6 +657,11 @@ export default function ScanPage() {
         {still?.error && <div className="hint">Could not read that photo: {still.error}</div>}
         {results.length > 0 ? (
           <div className="scan-candidates">
+            {game.text.scanPictureNote && (
+              <div className="cand-ask" data-scan-picture-note>
+                {game.text.scanPictureNote}
+              </div>
+            )}
             {results.map((r) => {
               // A printing the scan cannot tell from this one (Magic: a card and its copy from The List) is asked about, whatever its score.
               const twin = game.scanTwin?.(r.card, index);
@@ -685,9 +687,7 @@ export default function ScanPage() {
                         <img src={cardImageUrl(twin.card, twinSet.series, 'low')} alt="" />
                         <span className="cand-runner-text">
                           <span className="cand-name">{twin.card.name}</span>
-                          <span className="cand-sub">
-                            {twinSet.name} · {formatCardNumber(twin.card, twinSet)}
-                          </span>
+                          <PrintingLine card={twin.card} set={twinSet} inline />
                         </span>
                         <span className="chip-add small">
                           <PlusIcon size={14} />
@@ -702,9 +702,7 @@ export default function ScanPage() {
                           <img src={cardImageUrl(a.card, a.set.series, 'low')} alt="" />
                           <span className="cand-runner-text">
                             <span className="cand-name">{a.card.name}</span>
-                            <span className="cand-sub">
-                              {a.set.name} · {formatCardNumber(a.card, a.set)}
-                            </span>
+                            <PrintingLine card={a.card} set={a.set} inline />
                           </span>
                           <span className="cand-score">{Math.round(a.score * 100)}%</span>
                           <span className="chip-add small">

@@ -1664,6 +1664,22 @@ textarea:focus {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* "Set name · number": the set name gives way on a long line, the number stays whole (PrintingLine). */
+.cand-printing {
+  display: flex;
+  min-width: 0;
+}
+.cand-printing .cand-set {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cand-printing .cand-num {
+  flex: none;
+  white-space: pre;
+}
 .scan-candidate .cand-score {
   font-size: 12px;
   color: var(--fg-muted);
