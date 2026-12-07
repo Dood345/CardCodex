@@ -53,6 +53,12 @@ export interface Settings {
    * `showPrices`; that stored value is not read, so those installs are off too until asked.)
    */
   cardValues: boolean;
+  /**
+   * Animations and effects: the transition between pages, the tilt and shine on a card's page, the
+   * sparkle when a card is added. They are also off while the device asks for reduced motion
+   * (`effectsOn`).
+   */
+  motion: boolean;
 }
 
 const KEY = 'cardcodex.settings';
@@ -73,6 +79,7 @@ const DEFAULTS: Settings = {
   tourDone: false,
   ygoImageBase: '',
   cardValues: false,
+  motion: true,
 };
 
 function read(): Settings {
@@ -123,9 +130,17 @@ export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
   return [state, update];
 }
 
-/** Put the chosen theme, accent colour and background on the document (src/app/themes.ts). */
+const reducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Whether the app animates: the setting is on and the device does not ask for reduced motion. */
+export function effectsOn(): boolean {
+  return current.motion && !reducedMotion();
+}
+
+/** Put the chosen theme, accent colour and background on the document (src/app/themes.ts), and whether effects run (`data-fx`, which every effect in styles.css hangs on). */
 export function applyTheme(): void {
   if (typeof document === 'undefined') return;
+  document.documentElement.toggleAttribute('data-fx', effectsOn());
   const systemDark = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyAppearance(current, systemDark, document.documentElement, document.querySelector('meta[name="theme-color"]'));
 }
@@ -134,4 +149,5 @@ applyTheme();
 // The status bar colour follows the device when the theme is "system" and the device changes over.
 if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => applyTheme());
+  window.matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => applyTheme());
 }

@@ -18,8 +18,9 @@
  * user comes back to is where they left it.
  */
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { pageTransition } from './motion';
 import { mainPane } from './pane';
-import { noteNavigation, primeScrollMemory, settlePane } from './scroll-memory';
+import { currentArrival, noteNavigation, primeScrollMemory, settlePane } from './scroll-memory';
 
 export interface Route {
   path: string;
@@ -39,10 +40,20 @@ export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseHash(window.location.hash));
   useEffect(() => {
     primeScrollMemory();
+    let path = parseHash(window.location.hash).path;
     const onChange = () => {
       // Before the re-render, while the old page is still on screen.
       noteNavigation(mainPane());
-      setRoute(parseHash(window.location.hash));
+      const next = parseHash(window.location.hash);
+      const from = path;
+      path = next.path;
+      // A change of page is animated where it can be (src/ui/motion.ts); a rewritten query is not.
+      const arrival = currentArrival();
+      pageTransition(from, next.path, arrival, () => {
+        // A page that is come back to is shown as it was left: its tiles do not make an entrance again (styles.css, "Effects").
+        if (arrival !== 'same') mainPane()?.setAttribute('data-arrival', arrival);
+        setRoute(next);
+      });
     };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);

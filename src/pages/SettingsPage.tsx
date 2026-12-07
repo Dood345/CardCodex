@@ -159,6 +159,16 @@ export default function SettingsPage() {
             </span>
             <input type="checkbox" checked={settings.trueBlack} onChange={(e) => update({ trueBlack: e.target.checked })} />
           </label>
+          <label className="setting-row">
+            <span>
+              Animations and effects
+              <small className="setting-note">
+                Pages that slide, a card's picture that leans and shines as you tilt the phone, sparks when you add a card. Also off
+                while the phone is set to reduce motion.
+              </small>
+            </span>
+            <input type="checkbox" data-setting="motion" checked={settings.motion} onChange={(e) => update({ motion: e.target.checked })} />
+          </label>
           <div className="setting-row">
             <span>Card size</span>
             <div className="chip-row inline">
