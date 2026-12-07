@@ -3,6 +3,7 @@ import { useCatalog, useGame } from '@/app/context';
 import { adjustQty, setNote, toggleWanted, useCollection, useEntry } from '@/data/collection';
 import { VARIANT_KEYS, VARIANT_LABELS } from '@/data/db';
 import { formatCardNumber } from '@/data/catalog';
+import { isShiny } from '@/games/foil';
 import { usePrices } from '@/data/prices';
 import { cardImageUrl } from '@/data/types';
 import { normalizeText } from '@/data/normalize';
@@ -55,7 +56,7 @@ export default function CardPage({ id }: { id: string }) {
       <TopBar title={card.name} subtitle={`${set.name} · ${formatCardNumber(card, set)}`} backTo={`/sets/${set.id}`} />
       <section className="card-detail">
         {/* Scryfall's pictures (Magic) are shown as they are: no tilt and nothing over them. */}
-        <HoloCard owned={qty > 0} plain={!!card.sid}>
+        <HoloCard owned={qty > 0} shiny={isShiny(card, entry)} plain={!!card.sid}>
           <Img
             src={cardImageUrl(card, set.series, 'high')}
             alt={card.name}

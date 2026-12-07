@@ -1,6 +1,7 @@
 /**
  * The picture on a card's page, as an object: it leans toward the pointer, or with the phone as it is
- * tilted, a highlight moves across it, and a card the user owns has a foil sheen in it.
+ * tilted, a highlight moves across it, and a card that is printed with foil (`shiny`, see
+ * src/games/foil.ts) has a foil sheen in it that shimmers on its own and shifts with the tilt.
  *
  * `plain` is for pictures whose source asks that they are not altered (Magic, from Scryfall: no
  * distortion, nothing over the picture, no shift of colour): the picture then stays flat and
@@ -16,7 +17,7 @@ const clamp = (v: number): number => Math.max(-1, Math.min(1, v));
 /** Degrees of phone tilt that lean the card all the way. */
 const TILT_RANGE = 16;
 
-export function HoloCard({ owned, plain, children }: { owned: boolean; plain?: boolean; children: ReactNode }) {
+export function HoloCard({ owned, shiny, plain, children }: { owned: boolean; shiny?: boolean; plain?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -68,7 +69,7 @@ export function HoloCard({ owned, plain, children }: { owned: boolean; plain?: b
     };
   }, []);
   return (
-    <div ref={ref} className={`card-detail-art holo${plain ? ' holo-plain' : ''}${owned ? ' holo-owned' : ''}`}>
+    <div ref={ref} className={`card-detail-art holo${plain ? ' holo-plain' : ''}${owned ? ' holo-owned' : ''}${shiny && !plain ? ' holo-shiny' : ''}`}>
       {children}
       {!plain && (
         <>

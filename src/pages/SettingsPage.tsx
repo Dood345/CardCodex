@@ -163,7 +163,7 @@ export default function SettingsPage() {
             <span>
               Animations and effects
               <small className="setting-note">
-                Pages that slide, a card's picture that leans and shines as you tilt the phone, sparks when you add a card. Also off
+                Pages that slide, a card's picture that leans as you tilt the phone, foil cards that shine, digital confetti when you add a card. Also off
                 while the phone is set to reduce motion.
               </small>
             </span>

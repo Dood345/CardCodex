@@ -1,6 +1,6 @@
 /**
  * Animations and effects: a card's picture travels between its tile and its page, the picture leans
- * after the pointer (and is left alone in Magic), a first copy throws sparks, the last card of a set
+ * after the pointer (and is left alone in Magic), cards printed with foil shine, a first copy throws digital confetti, the last card of a set
  * brings the banner and confetti, and the switch in Settings turns all of it off.
  */
 import assert from 'node:assert/strict';
@@ -105,6 +105,55 @@ const travelCheck = (game, label) => ({
   },
 });
 
+/** A card printed with foil and a plain one of the same set, by what the catalog says of them (Magic: none is shown shiny). */
+const SHINY = {
+  pokemon: { set: 'base1', shiny: 'base1-4', plain: 'base1-58' },
+  ygo: { set: 'lob', shiny: 'ygo:LOB-001', plain: 'ygo:LOB-002' },
+  mtg: { set: 'xln', shiny: null, plain: 'mtg:xln-91' },
+};
+const tileShine = (id) => {
+  const art = document.querySelector(`.card-tile[data-card="${CSS.escape(id)}"] .card-art`);
+  return art ? { shiny: art.classList.contains('card-shiny'), glint: getComputedStyle(art, '::after').animationName } : null;
+};
+const pageShine = () => {
+  const holo = document.querySelector('.holo');
+  const foil = holo?.querySelector('.holo-foil');
+  return holo ? { shiny: holo.classList.contains('holo-shiny'), foil: foil ? getComputedStyle(foil).display : 'absent', drift: foil ? getComputedStyle(foil).animationName : 'absent' } : null;
+};
+const openCard = async (page, id) => {
+  await page.run((id) => (location.hash = `#/card/${id}`), id);
+  await page.waitFor((id) => location.hash === `#/card/${id}` && !document.documentElement.dataset.nav && !!document.querySelector('.holo') && !!document.querySelector('.stepper-lg'), { args: [id], what: `the page of ${id}` });
+};
+
+const shinyCheck = (game, label) => ({
+  name: game === 'mtg' ? `${label}: no card is shown shiny, and nothing is drawn over a picture` : `${label}: a card printed with foil shines on its tile and its page, and a plain card does not`,
+  async run({ page, base }) {
+    const { set, shiny, plain } = SHINY[game];
+    await openApp(page, base, game, `#/sets/${set}`);
+    await page.waitFor(() => document.querySelectorAll('.card-grid .card-tile').length > 30, { timeout: 60_000, what: 'the cards of the set' });
+    assert.deepEqual(await page.run(tileShine, plain), { shiny: false, glint: 'none' }, 'the plain card has no glint');
+    if (!shiny) {
+      assert.equal(await page.run(() => document.querySelectorAll('.card-shiny').length), 0, 'no Magic tile glints');
+      await openCard(page, plain);
+      assert.deepEqual(await page.run(pageShine), { shiny: false, foil: 'absent', drift: 'absent' });
+      // Not even for a copy kept as foil.
+      await page.run(async (id) => (await import('/src/data/collection.ts')).adjustQty(id, 1, 'holo'), plain);
+      await page.waitFor(() => document.querySelector('.owned-status')?.textContent.trim() === '1 copy', { what: 'the foil copy' });
+      assert.deepEqual(await page.run(pageShine), { shiny: false, foil: 'absent', drift: 'absent' });
+      return;
+    }
+    assert.deepEqual(await page.run(tileShine, shiny), { shiny: true, glint: 'fx-glint' }, 'the foil card glints in the list');
+    await openCard(page, shiny);
+    assert.deepEqual(await page.run(pageShine), { shiny: true, foil: 'block', drift: 'fx-foil-drift' }, 'the foil card has foil on its page, owned or not');
+    await openCard(page, plain);
+    assert.deepEqual(await page.run(pageShine), { shiny: false, foil: 'none', drift: 'none' }, 'the plain card has none');
+    // A holo copy of it, kept under Track variants, makes this one shiny.
+    await page.run(async (id) => (await import('/src/data/collection.ts')).adjustQty(id, 1, 'holo'), plain);
+    await page.waitFor(() => document.querySelector('.holo')?.classList.contains('holo-shiny'), { what: 'the holo copy to shine' });
+    assert.equal((await page.run(pageShine)).foil, 'block');
+  },
+});
+
 /** Own every card of the smallest set of at least five cards but one, and open that one's page. */
 const almostComplete = async (game) => {
   const { loadCatalog } = await import('/src/data/catalog.ts');
@@ -117,34 +166,36 @@ const almostComplete = async (game) => {
 };
 const plus = () => document.querySelector('.stepper-lg [aria-label="Add one"]').click();
 const fx = () => ({
-  sparks: document.querySelectorAll('.fx-spark').length,
+  sparks: document.querySelectorAll('.fx-pixel:not(.fx-confetti)').length,
   confetti: document.querySelectorAll('.fx-confetti').length,
   banner: document.querySelector('.fx-banner')?.textContent ?? null,
   bump: !!document.querySelector('.owned-status.fx-bump'),
   owned: document.querySelector('.owned-status')?.textContent.trim(),
-  foil: !!document.querySelector('.holo.holo-owned'),
+  square: [...document.querySelectorAll('.fx-pixel')].every((p) => getComputedStyle(p).borderRadius === '0px' && getComputedStyle(p).clipPath === 'none'),
 });
 
 export default [
   travelCheck('pokemon', 'Pokémon'),
   travelCheck('ygo', 'Yu-Gi-Oh!'),
   travelCheck('mtg', 'Magic'),
+  shinyCheck('pokemon', 'Pokémon'),
+  shinyCheck('ygo', 'Yu-Gi-Oh!'),
+  shinyCheck('mtg', 'Magic'),
   {
-    name: "Pokémon: a first copy throws sparks, a set's last card brings the banner and confetti, and another copy brings nothing",
+    name: "Pokémon: a first copy throws digital confetti, a set's last card brings the banner and a rain of it, and another copy brings nothing",
     async run({ page, base }) {
       await openApp(page, base, 'pokemon', '#/sets');
       const seeded = await page.run(almostComplete, 'pokemon');
       await page.waitFor(() => !!document.querySelector('.stepper-lg') && !!document.querySelector('.holo'), { what: 'the card page' });
-      assert.equal((await page.run(fx)).foil, false, 'no foil on a card that is not owned');
 
       await page.run(plus);
       const first = await page.waitFor(() => (document.querySelector('.fx-banner') && document.querySelectorAll('.fx-confetti').length ? true : null), { what: 'the banner and the confetti' }).then(() => page.run(fx));
       assert.equal(first.banner, `Set complete: ${seeded.set}`);
-      assert.ok(first.sparks >= 10, `sparks out of the button (${first.sparks})`);
+      assert.ok(first.sparks >= 15, `a burst of pixels out of the button (${first.sparks})`);
+      assert.equal(first.square, true, 'the confetti is square pixels');
       assert.ok(first.confetti >= 40, `confetti (${first.confetti})`);
       assert.equal(first.owned, '1 copy');
       assert.equal(first.bump, true, 'the count bumps when it changes');
-      assert.equal(first.foil, true, 'an owned card has foil in it');
 
       // Everything that was added removes itself.
       await page.waitFor(() => !document.querySelector('.fx-layer') && !document.querySelector('.fx-banner'), { timeout: 8000, what: 'the celebration to clear' });

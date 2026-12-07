@@ -110,8 +110,9 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
      * Run `fn` in the page with `args` (JSON values) and return what it returns. The function is sent as
      * source, so it sees the page and its own arguments and nothing of the test file around it.
      */
-    async function run(fn, ...args) {
-      const expression = `(${fn.toString()})(...${JSON.stringify(args)})`;
+    const call = (fn, args) => `(${fn.toString()})(...${JSON.stringify(args)})`;
+    const run = (fn, ...args) => evaluate(call(fn, args));
+    async function evaluate(expression) {
       const r = await s('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }).catch((e) => {
         // The page went elsewhere (a reload) while the function ran or before it could: there is no answer to give.
         if (/navigated or closed|context was destroyed|Cannot find context/i.test(e.message)) e.navigated = true;
@@ -125,20 +126,25 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
     }
 
     /**
-     * Run a function that takes the page elsewhere (`location.reload()`): the page may be gone before it
-     * answers, which is no failure. Follow it with a `waitFor` of what the new page shows.
+     * Run a function that loads the page afresh (`location.reload()`): the page may be gone before it
+     * answers, which is no failure. Follow it with a `waitFor` of what the new page shows. The page that
+     * is being left is marked, so that `waitFor` does not take it for the new one while it is still there.
+     * Only for a function that really reloads: a page that stays would keep its mark.
      */
     async function leave(fn, ...args) {
-      await run(fn, ...args).catch((e) => {
+      await evaluate(`(window.__e2eLeaving = true, ${call(fn, args)})`).catch((e) => {
         if (!e.navigated) throw e;
       });
     }
 
-    /** Poll `fn` in the page until it returns something truthy; that value is returned. A page that is between two loads counts as "not yet". */
+    /**
+     * Poll `fn` in the page until it returns something truthy; that value is returned. A page that is
+     * between two loads, or on its way out after `leave`, counts as "not yet".
+     */
     async function waitFor(fn, { args = [], timeout = 20_000, what = 'the condition' } = {}) {
       const until = Date.now() + timeout;
       for (;;) {
-        const v = await run(fn, ...args).catch((e) => {
+        const v = await evaluate(`window.__e2eLeaving ? null : ${call(fn, args)}`).catch((e) => {
           if (!e.navigated) throw e;
           return null;
         });

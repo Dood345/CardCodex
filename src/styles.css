@@ -3453,14 +3453,63 @@ textarea:focus {
   mix-blend-mode: soft-light;
   opacity: calc(0.16 + var(--tilt) * 0.7);
 }
-/* A card that is owned has foil in it. */
-:root[data-fx] .holo-owned .holo-foil {
+/*
+ * A card printed with foil (src/games/foil.ts) has foil in it: bands of colour and a grain of glitter
+ * that slide as the card leans, and drift a little on their own so that it shines lying flat too.
+ */
+@property --foil-drift {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes fx-foil-drift {
+  to {
+    --foil-drift: 1;
+  }
+}
+:root[data-fx] .holo-shiny .holo-foil {
   display: block;
-  background: repeating-linear-gradient(118deg, #ff5a5a 0%, #ffd54a 9%, #7dff8a 18%, #5ad8ff 27%, #8a7dff 36%, #ff6bd6 45%, #ff5a5a 54%);
-  background-size: 220% 220%;
-  background-position: calc(50% + var(--tilt-x) * 38%) calc(50% + var(--tilt-y) * 38%);
+  background:
+    radial-gradient(circle, rgba(255, 255, 255, 0.95) 0 0.7px, transparent 1.3px) calc(var(--tilt-x) * -30px + var(--foil-drift) * 9px) calc(var(--tilt-y) * -30px) / 13px 13px,
+    radial-gradient(circle, rgba(255, 255, 255, 0.8) 0 0.6px, transparent 1.2px) calc(6px + var(--tilt-x) * 44px) calc(4px + var(--tilt-y) * 44px + var(--foil-drift) * 7px) / 19px 19px,
+    repeating-linear-gradient(118deg, #ff5a5a 0%, #ffd54a 9%, #7dff8a 18%, #5ad8ff 27%, #8a7dff 36%, #ff6bd6 45%, #ff5a5a 54%)
+      calc(50% + var(--tilt-x) * 38% + var(--foil-drift) * 16%) calc(50% + var(--tilt-y) * 38%) / 220% 220%;
   mix-blend-mode: soft-light;
-  opacity: calc(0.08 + var(--tilt) * 0.42);
+  opacity: calc(0.34 + var(--tilt) * 0.42 + var(--foil-drift) * 0.1);
+  animation: fx-foil-drift 3.6s ease-in-out infinite alternate;
+}
+/* The glare is stronger on foil. */
+:root[data-fx] .holo-shiny .holo-glare {
+  opacity: calc(0.3 + var(--tilt) * 0.7);
+}
+
+/* --- A shiny card's tile: a glint crosses it every few seconds --- */
+@keyframes fx-glint {
+  0%,
+  72% {
+    transform: translateX(-130%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(130%) skewX(-18deg);
+  }
+}
+:root[data-fx] .card-art.card-shiny::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 38%, rgba(255, 255, 255, 0.16) 44%, rgba(255, 255, 255, 0.62) 50%, rgba(255, 255, 255, 0.16) 56%, transparent 62%);
+  transform: translateX(-130%) skewX(-18deg);
+  animation: fx-glint 5.2s ease-in-out infinite;
+}
+:root[data-fx] .card-tile:nth-child(3n + 2) .card-shiny::after {
+  animation-delay: 0.5s;
+}
+:root[data-fx] .card-tile:nth-child(3n) .card-shiny::after {
+  animation-delay: 1s;
+}
+:root[data-fx] .card-tile:nth-child(4n + 1) .card-shiny::after {
+  animation-duration: 6.1s;
 }
 @keyframes fx-sweep {
   from {
@@ -3489,18 +3538,12 @@ textarea:focus {
   pointer-events: none;
   overflow: hidden;
 }
-.fx-spark {
+/* Digital confetti: square pixels in screen colours, each with a little glow. Sized and placed by fx.ts. */
+.fx-pixel {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
-}
-.fx-confetti {
-  position: absolute;
-  top: 0;
-  width: 8px;
-  height: 13px;
-  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+  image-rendering: pixelated;
 }
 .fx-banner {
   position: fixed;

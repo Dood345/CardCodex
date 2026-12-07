@@ -55,7 +55,7 @@ export interface Settings {
   cardValues: boolean;
   /**
    * Animations and effects: the transition between pages, the tilt and shine on a card's page, the
-   * sparkle when a card is added. They are also off while the device asks for reduced motion
+   * digital confetti when a card is added. They are also off while the device asks for reduced motion
    * (`effectsOn`).
    */
   motion: boolean;

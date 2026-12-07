@@ -11,6 +11,7 @@ import { formatCardNumber } from '@/data/catalog';
 import type { CollectionEntry } from '@/data/db';
 import { adjustQty } from '@/data/collection';
 import { cachedImageUrl, isCacheableImage, resolveImage } from '@/data/imageCache';
+import { isShiny } from '@/games/foil';
 import { ManaIcon } from '@/games/mtg/icons';
 import { CardBackFor } from './CardBack';
 import { celebrateAdd } from './fx';
@@ -260,7 +261,7 @@ export function CardTile({
   const body = (
     <>
       {/* Scryfall's image terms (Magic): the copyright, printed bottom-right, stays visible and colors are not altered. */}
-      <div className={`card-art${dim && !owned ? ' card-missing' : ''}${card.sid ? ' scryfall-art' : ''}`}>
+      <div className={`card-art${dim && !owned ? ' card-missing' : ''}${card.sid ? ' scryfall-art' : ''}${isShiny(card, entry) ? ' card-shiny' : ''}`}>
         <Img src={url} alt={card.name} className="card-img" fallback={<CardPlaceholder card={card} />} />
         {owned && (
           <span key={qtyChanged} className={`qty-badge${qtyChanged ? ' fx-bump' : ''}`}>
@@ -348,7 +349,7 @@ export function QtyStepper({ cardId, qty, size = 'md' }: { cardId: string; qty: 
         aria-label="Add one"
         onClick={(e) => {
           const from = e.currentTarget;
-          // A first copy is worth a few sparks; the last card of a set, confetti (src/ui/fx.ts).
+          // A first copy is worth a burst of digital confetti; the last card of a set, a rain of it (src/ui/fx.ts).
           void adjustQty(cardId, 1).then(() => celebrateAdd(index, index?.cardsById.get(cardId), qty, from));
         }}
       >

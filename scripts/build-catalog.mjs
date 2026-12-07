@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds public/data/catalog.json and public/data/species.json.
-// Node built-ins only. Usage: node scripts/build-catalog.mjs [--no-cache]
+// Node built-ins only. Usage: node scripts/build-catalog.mjs [--no-cache] [--foil-only]
+// --foil-only sets the finish flags (`foil`) on the catalog already on disk and changes nothing else.
 // Downloads are cached in scripts/.cache (or $CARDCODEX_CACHE_DIR, as for the hash build).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -265,6 +266,71 @@ async function fetchCardsGraphQL() {
   return j.data.cards;
 }
 
+/**
+ * Which finishes each card was printed in, as TCGdex records them (`variants`): normal, holo, reverse.
+ * Kept apart from the card list (its own query and cache file) so that asking for it does not refetch
+ * the cards. Returns id → 1 (every copy has foil: no normal printing) or 2 (printed both plain and holo).
+ */
+async function fetchFoil() {
+  const text = await cached('cards_variants_graphql.json', async () => {
+    const res = await fetchRetry(API + '/graphql', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: '{ cards { id variants { normal holo reverse } } }' }),
+    });
+    return res.text();
+  });
+  const j = JSON.parse(text);
+  if (j.errors) {
+    try {
+      fs.unlinkSync(cachePath('cards_variants_graphql.json'));
+    } catch {}
+    fail('GraphQL errors (variants): ' + JSON.stringify(j.errors).slice(0, 500));
+  }
+  const foil = new Map();
+  for (const c of j.data.cards) {
+    const v = c.variants;
+    if (!v) continue;
+    if (!v.normal && (v.holo || v.reverse)) foil.set(c.id, 1);
+    else if (v.normal && v.holo) foil.set(c.id, 2);
+  }
+  return foil;
+}
+
+/** The fields a card has before `foil`, in the order the build writes them. */
+const BEFORE_FOIL = new Set(['id', 'set', 'num', 'name', 'cat', 'dex', 'types', 'rarity']);
+
+/**
+ * --foil-only: put the finish flags on the cards of the catalog on disk. No set, card or picture is
+ * added, dropped or looked up again, and the catalog keeps its date: only `foil` changes.
+ */
+async function foilOnly() {
+  const file = path.join(OUT, 'catalog.json');
+  const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const foil = await fetchFoil();
+  const counts = { 1: 0, 2: 0 };
+  catalog.cards = catalog.cards.map((card) => {
+    const flag = foil.get(card.id);
+    if (flag) counts[flag]++;
+    const out = {};
+    let placed = !flag;
+    for (const [k, v] of Object.entries(card)) {
+      if (k === 'foil') continue;
+      if (!placed && !BEFORE_FOIL.has(k)) {
+        out.foil = flag;
+        placed = true;
+      }
+      out[k] = v;
+    }
+    if (!placed) out.foil = flag;
+    return out;
+  });
+  fs.writeFileSync(file, JSON.stringify(catalog));
+  const manifest = writeDataManifest(OUT);
+  log(`finishes: ${counts[1]} of ${catalog.cards.length} cards printed only with foil, ${counts[2]} printed both plain and holo`);
+  log('catalog.json version:', manifest.files['catalog.json'].hash);
+}
+
 async function buildSets() {
   log('Sets (TCGdex REST)...');
   const list = JSON.parse(
@@ -291,6 +357,7 @@ function localeCompareNum(a, b) {
 }
 
 async function main() {
+  if (process.argv.includes('--foil-only')) return foilOnly();
   const builtAt = new Date().toISOString();
   const species = await buildSpecies();
   const dexByName = new Map(species.map((s) => [s.name, s.id]));
@@ -300,6 +367,8 @@ async function main() {
   log('Cards (TCGdex GraphQL)...');
   const raw = await fetchCardsGraphQL();
   log(`  ${raw.length} cards from GraphQL`);
+  const foil = await fetchFoil();
+  log(`  finishes: ${[...foil.values()].filter((f) => f === 1).length} cards printed only with foil, ${[...foil.values()].filter((f) => f === 2).length} printed both ways`);
 
   // Sets
   const seriesById = new Map();
@@ -372,6 +441,7 @@ async function main() {
     }
     if (Array.isArray(c.types) && c.types.length) card.types = c.types;
     if (c.rarity) card.rarity = c.rarity;
+    if (foil.has(c.id)) card.foil = foil.get(c.id);
     if (c.hp != null && c.hp !== '') {
       const hp = Number(c.hp);
       if (Number.isFinite(hp)) card.hp = hp;
