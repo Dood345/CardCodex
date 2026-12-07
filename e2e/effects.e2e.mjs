@@ -12,16 +12,19 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Scroll the list, then go to a card (tap a tile) or back, and report what moved while the page changed. */
 const travel = async (act) => {
   const main = () => document.querySelector('#main');
+  // Where a tile's picture is under the sticky top bar. The bar itself can grow between two looks (a set's logo
+  // arrives when the network gets to it), which moves the list on the screen and not under the bar.
   const top = (id) => {
     const r = main().querySelector(`.card-tile[data-card="${CSS.escape(id)}"] .card-art`)?.getBoundingClientRect();
-    return r ? Math.round(r.top) : null;
+    return r ? Math.round(r.top - main().firstElementChild.getBoundingClientRect().bottom) : null;
   };
   const seen = new Set();
   let nav = null;
   if (act === 'open') {
+    const line = main().firstElementChild.getBoundingClientRect().bottom;
     const tile = [...main().querySelectorAll('.card-tile')].find((t) => {
       const r = t.getBoundingClientRect();
-      return r.top > 300 && r.left > 150;
+      return r.top > line + 40 && r.left > 150;
     });
     window.__card = tile.dataset.card;
     window.__top = top(window.__card);
@@ -98,7 +101,7 @@ const travelCheck = (game, label) => ({
       assert.ok(back.seen.includes(part), `${part} on the way back (saw ${back.seen.join(' ')})`);
     assert.equal(back.left, 0, 'no transition name or forced rendering is left on the list');
     assert.equal(back.arrival, 'revisit');
-    assert.ok(Math.abs(back.topNow - back.topBefore) <= 2, `the tile is back where it was (${back.topBefore} → ${back.topNow})`);
+    assert.ok(Math.abs(back.topNow - back.topBefore) <= 2, `the tile is back where it was under the top bar (${back.topBefore} → ${back.topNow})`);
   },
 });
 

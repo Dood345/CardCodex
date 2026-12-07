@@ -135,6 +135,10 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
       async goto(url) {
         await s('Page.navigate', { url });
       },
+      /** Run the page `rate` times slower from here on (1 = full speed): how a check behaves on a slower machine, such as CI. */
+      async slow(rate) {
+        await s('Emulation.setCPUThrottlingRate', { rate });
+      },
       async screenshot(file) {
         const { data } = await s('Page.captureScreenshot', { format: 'png' });
         fs.mkdirSync(path.dirname(file), { recursive: true });
