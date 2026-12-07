@@ -14,6 +14,11 @@ export function useCatalog(): CatalogIndex {
   return ctx;
 }
 
+/** The catalog index, or null outside a rendered page (a component drawn on its own). */
+export function useCatalogMaybe(): CatalogIndex | null {
+  return useContext(CatalogContext);
+}
+
 /** The profile of the game whose catalog is loaded. */
 export function useGame(): GameProfile {
   return gameById(useCatalog().game);

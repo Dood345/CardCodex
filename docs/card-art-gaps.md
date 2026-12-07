@@ -398,6 +398,60 @@ have more than one artwork; the picture is always the first. Legend of Blue Eyes
 - **Scrydex**, whose permission covers the Pokémon pictures: its expansion lists are Pokémon, Lorcana, Magic,
   Gundam, One Piece and Riftbound. No Yu-Gi-Oh!.
 
+**Wider search, same day (the owner asked whether there is really no source).** Nothing openly licensed turned
+up: the pictures are Konami's, and the sites that hold scans of printings do not license them.
+
+- **CardTrader** documents an `image_url` per product ("blueprint") behind an account token; its API reference
+  and Terms of Service answered 403 to a scripted read, so its terms are unread.
+- **Konami** (`yugioh-card.com/eu/website-terms`): "you must not use, copy, translate, publish, licence or sell
+  the Website or any part of it … without our written consent", requests to `webportal_eu@konami.com`. That
+  is about the website's content, and it names no card picture service.
+- **yaml-yugi** (AGPL-3.0-or-later): one image per card, none per printing.
+- **Other projects** do attach TCGplayer's scans by set code (pull request `arumes31/pokget#370`), without a
+  word on permission.
+- **YGOJSON** (`iconmaster5326/YGOJSON`, code MIT, data from YGOPRODeck, yaml-yugi and Yugipedia, no licence
+  stated for the data): its printing schema has `imageID`, "the UUID of what art treatment this card uses",
+  which would say **which artwork** a printing has. **The field is empty:** 0 of 341,344 printing rows carry it
+  in the aggregate files (generated 2025-10-25), and neither do the three Legend of Blue Eyes set files of the
+  newest data (2026-04-07). Its per-printing picture links (`cardImages`) point at `ms.yugipedia.com`, so they
+  are Yugipedia's scans under Yugipedia's terms. **No.**
+
+**Third pass, same day (every remaining lead).**
+
+- **Scrydex** shows Yu-Gi-Oh! on its home page as "LOCKED" and "Soon", with a "Yu-Gi-Oh! API" entry in its
+  menu; its FAQ: "Currently, we support Pokémon, Lorcana, Magic: The Gathering, One Piece, Gundam, and
+  Riftbound. We are constantly working on adding more games to our platform." No date. Their permission for
+  CardCodex is for Pokémon pictures (`scrydex-permission.md`); whether it would extend to Yu-Gi-Oh! is theirs
+  to say. Looked at again in a browser: the entry has no link and `scrydex.com/yugioh/expansions` answers 404,
+  so nothing of it is public yet. **The lead with the best odds; a note to them is drafted in `scrydex-ygo-request.md`, not sent.**
+- **TCGGraph** (`tcggraph.com`, operator not named, Dutch law): a paid API ("$29/mo" Starter, a free plan is
+  mentioned but not described) whose records are printings keyed by set code, with pictures on
+  `cards.tcggraph.io` ("for the printing's scan"). Terms: "Display card data and images to your users, including
+  in a paid product", "Cache and store responses for as long as your product needs them", and "We cannot licence
+  you the underlying intellectual property." It does not say where its Yu-Gi-Oh! scans come from. Needs an
+  account and key. **Looked at in a browser afterwards: no.** Its pictures for `LOB-001` and `DCR-022`
+  (`cards.tcggraph.io/lo/ygo_lob_001/large.webp`, `.../dc/ygo_dcr_022/large.webp`) are the same modern
+  renderings YGOPRODeck has, "Replica" line and 2020 copyright included, and `LOB-001` shows the same artwork
+  the app shows. Keyed by printing, but not pictures of the printing.
+- **Konami's card database** (`db.yugioh-card.com`) lists a card's printings under "Organized by Illustration",
+  the official answer to which artwork a printing has. Its terms forbid to "Create a database by
+  systematically downloading and storing Materials" and any robot that would "retrieve, index, “scrape”, “data
+  mine” or in any way gather Materials" without written consent. **No.**
+- **TCGplayer, other doors:** developer portal: "We are no longer granting new API access at this time." The
+  affiliate programme (through Impact) is about referral links and commission and says nothing about pictures.
+- **Cardmarket:** "Currently, we are not accepting applications for access to the Cardmarket API."
+- **CardTrader** (terms read in a browser): its content is "the property of CardTrader", "You agree not to
+  crawl, scrape or spider any of our websites without express permission from us", and API use is consented to
+  "As long as your purpose is handling your inventory". **No.**
+- **PriceCharting:** paid API with no product picture field, "licensed for internal use only". **No.**
+- **Kaggle / Hugging Face / GitHub datasets** found by search hold card data or links to the pictures above,
+  none with a licence for scans.
+
+What needs nobody's permission: the collector's own photograph of their own card, kept on their device as that
+card's picture. The app does not do this today.
+
+A request to TCGplayer is drafted in `tcgplayer-request.md`; it has not been sent.
+
 **What the app does instead (2.2.4).** It says what the picture is: a "Picture" line on every Yu-Gi-Oh! card
 page (with the number of artworks when the card has several), a line above the scan results, and the set code
 kept whole in the scan lists, since the code is what tells printings apart. Pokémon and Magic show the

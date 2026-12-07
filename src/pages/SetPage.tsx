@@ -8,6 +8,7 @@ import { asCardSort, sortByValue, sortCards, type CardSort } from '@/data/sortin
 import { formatCents } from '@/prices/format';
 import { setLogoUrl } from '@/data/types';
 import { CardGrid, CardTile, Chip, EmptyState, Img, ProgressBar, SetBadge, Toast, TopBar, useToast } from '@/ui/components';
+import { celebrateAdd } from '@/ui/fx';
 import { navigate } from '@/ui/router';
 import { useSticky } from '@/ui/sticky';
 
@@ -111,7 +112,9 @@ export default function SetPage({ id }: { id: string }) {
               onClick={
                 quickAdd
                   ? () => {
-                      void adjustQty(c.id, 1);
+                      const before = collection.get(c.id)?.qty ?? 0;
+                      const tile = document.querySelector(`.card-tile[data-card="${CSS.escape(c.id)}"] .card-art`);
+                      void adjustQty(c.id, 1).then(() => celebrateAdd(index, c, before, tile));
                       showToast(`+1 ${c.name}`);
                     }
                   : () => navigate(`/card/${c.id}`)

@@ -29,9 +29,10 @@ starting one.
 | `settings.e2e.mjs` | "How decks are recommended" for each game, the version, the Scrydex credit and link |
 | `magic.e2e.mjs` | the Vanguard card Maraxus has its page (kind, oversized, its picture) and is found by search beside Maraxus of Keld, under "Other" alone; a printing Scryfall has no picture of shows the drawn placeholder and asks for no image; The List is tagged as reprints in the Sets list, explained on its set page, and its printing and the original link to each other; a scan of a card that is also on The List asks about the List copy and adds it when tapped, and a card that is not asks nothing |
 | `values.e2e.mjs` | in each game, with a price list put on the device: a card's page lists each finish with its price and adds up the owned copies by variant, a card without a price says so, the collection shows its total and its cards dearest first, a set sorts by value; Settings names the day of the prices, and turning values off removes them; a new install, and one that had values on by default, shows no value anywhere, downloads no price list and keeps none |
+| `effects.e2e.mjs` | in each game a card's picture travels from its tile to its page and back, nothing of the transition is left behind and the list is where it was; the picture leans after the pointer with a glare over it, and a Magic picture is neither turned nor drawn over; a first copy throws sparks, the last card of a set brings the banner and confetti, a second copy nothing; the switch in Settings turns it all off (no transition, no sparks, the banner still shows) and stays off after a reload |
 | `appearance.e2e.mjs` | an accent colour and the true black background apply at once and last a reload; true black stays out of the light theme; a list with a quick scroll hides the pane's own scrollbar |
 
-Thirty checks, under two minutes on a desktop. CI runs them on every push and pull request.
+Thirty-five checks, about three and a half minutes on a desktop. CI runs them on every push and pull request.
 
 ## What is not covered
 
@@ -85,4 +86,10 @@ export default [
 `page.run(fn, ...args)` runs a function in the page and returns its result; the function is sent as
 source, so it sees the page and its arguments and nothing of the file around it. `page.waitFor(fn)` polls
 until the function returns something truthy. Wait for what should appear, never for a length of time.
+A function that reloads the page goes through `page.leave(fn)`: the page can be gone before it answers.
+After a change of page, wait for something only the new page has: the address changes first and the old
+page stays on screen for a moment while the transition starts, so a selector both pages share (a Deck
+check, a stepper) would still find the old one. `E2E_SLOW=4 npm run e2e` runs every page four
+times slower (`page.slow(4)` does it from one point of a check on), which is how a check that only fails
+on CI is reproduced here.
 A change that touches a screen all three games share gets a check in each game.

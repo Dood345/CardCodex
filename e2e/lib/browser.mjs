@@ -102,6 +102,9 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
     await s('Page.enable');
     await s('Runtime.enable');
     await s('Emulation.setDeviceMetricsOverride', { width: viewport.width, height: viewport.height, deviceScaleFactor: viewport.scale, mobile: true });
+    // E2E_SLOW=4 runs every page four times slower: how a check that passes here and fails on a slower machine (CI) is found.
+    const slowBy = Number(process.env.E2E_SLOW) || 0;
+    if (slowBy > 1) await s('Emulation.setCPUThrottlingRate', { rate: slowBy });
 
     /**
      * Run `fn` in the page with `args` (JSON values) and return what it returns. The function is sent as
@@ -109,7 +112,11 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
      */
     async function run(fn, ...args) {
       const expression = `(${fn.toString()})(...${JSON.stringify(args)})`;
-      const r = await s('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      const r = await s('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }).catch((e) => {
+        // The page went elsewhere (a reload) while the function ran or before it could: there is no answer to give.
+        if (/navigated or closed|context was destroyed|Cannot find context/i.test(e.message)) e.navigated = true;
+        throw e;
+      });
       if (r.exceptionDetails) {
         const d = r.exceptionDetails;
         throw new Error(`in the page: ${(d.exception?.description ?? d.text ?? 'exception').slice(0, 600)}`);
@@ -117,11 +124,24 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
       return r.result.value;
     }
 
-    /** Poll `fn` in the page until it returns something truthy; that value is returned. */
+    /**
+     * Run a function that takes the page elsewhere (`location.reload()`): the page may be gone before it
+     * answers, which is no failure. Follow it with a `waitFor` of what the new page shows.
+     */
+    async function leave(fn, ...args) {
+      await run(fn, ...args).catch((e) => {
+        if (!e.navigated) throw e;
+      });
+    }
+
+    /** Poll `fn` in the page until it returns something truthy; that value is returned. A page that is between two loads counts as "not yet". */
     async function waitFor(fn, { args = [], timeout = 20_000, what = 'the condition' } = {}) {
       const until = Date.now() + timeout;
       for (;;) {
-        const v = await run(fn, ...args);
+        const v = await run(fn, ...args).catch((e) => {
+          if (!e.navigated) throw e;
+          return null;
+        });
         if (v) return v;
         if (Date.now() > until) throw new Error(`timed out after ${timeout / 1000} s waiting for ${what}`);
         await sleep(150);
@@ -131,9 +151,14 @@ export async function launch({ viewport = { width: 412, height: 915, scale: 1.5 
     return {
       errors,
       run,
+      leave,
       waitFor,
       async goto(url) {
         await s('Page.navigate', { url });
+      },
+      /** Run the page `rate` times slower from here on (1 = full speed): how a check behaves on a slower machine, such as CI. */
+      async slow(rate) {
+        await s('Emulation.setCPUThrottlingRate', { rate });
       },
       async screenshot(file) {
         const { data } = await s('Page.captureScreenshot', { format: 'png' });

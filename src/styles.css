@@ -3214,3 +3214,318 @@ textarea:focus {
   padding: 12px;
   justify-content: center;
 }
+
+/* ===== Effects (Settings → Appearance → Animations and effects) =====
+   Decoration only. Everything here hangs on `data-fx` on the document, which is there while the
+   setting is on and the device does not ask for reduced motion (src/app/settings.ts, applyTheme).
+   Without it the app looks and behaves as it did before any of this. */
+
+@keyframes fx-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fx-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* --- Between pages (src/ui/motion.ts): deeper comes in from the right, back from the left, a tab fades --- */
+@keyframes fx-in-right {
+  from {
+    transform: translateX(28px);
+  }
+}
+@keyframes fx-out-left {
+  to {
+    transform: translateX(-28px);
+  }
+}
+@keyframes fx-in-left {
+  from {
+    transform: translateX(-28px);
+  }
+}
+@keyframes fx-out-right {
+  to {
+    transform: translateX(28px);
+  }
+}
+@keyframes fx-in-up {
+  from {
+    transform: translateY(10px);
+  }
+}
+/* The bottom bar is one thing across pages: it stays where it is while the page under it changes. */
+:root[data-fx] .bottom-nav {
+  view-transition-name: bottom-nav;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 230ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-nav='forward']::view-transition-old(root) {
+  animation-name: fx-fade-out, fx-out-left;
+}
+:root[data-nav='forward']::view-transition-new(root) {
+  animation-name: fx-fade-in, fx-in-right;
+}
+:root[data-nav='back']::view-transition-old(root) {
+  animation-name: fx-fade-out, fx-out-right;
+}
+:root[data-nav='back']::view-transition-new(root) {
+  animation-name: fx-fade-in, fx-in-left;
+}
+:root[data-nav='tab']::view-transition-old(root) {
+  animation-name: fx-fade-out;
+  animation-duration: 120ms;
+}
+:root[data-nav='tab']::view-transition-new(root) {
+  animation-name: fx-fade-in, fx-in-up;
+}
+/* A card's picture travels between its tile and its page. */
+::view-transition-group(card-art) {
+  animation-duration: 340ms;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+::view-transition-old(card-art),
+::view-transition-new(card-art) {
+  height: 100%;
+  object-fit: cover;
+}
+
+/* --- A page's first tiles make an entrance, one after another --- */
+@keyframes fx-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(-n + 18) {
+  animation: fx-tile-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(2) {
+  animation-delay: 16ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(3) {
+  animation-delay: 32ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(4) {
+  animation-delay: 48ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(5) {
+  animation-delay: 64ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(6) {
+  animation-delay: 80ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(7) {
+  animation-delay: 96ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(8) {
+  animation-delay: 112ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(9) {
+  animation-delay: 128ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(10) {
+  animation-delay: 144ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(11) {
+  animation-delay: 160ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(12) {
+  animation-delay: 176ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(13) {
+  animation-delay: 192ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(14) {
+  animation-delay: 208ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(15) {
+  animation-delay: 224ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(16) {
+  animation-delay: 240ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(17) {
+  animation-delay: 256ms;
+}
+:root[data-fx] .main:not([data-arrival='revisit']) :is(.card-grid, .species-grid, .arch-grid) > :nth-child(18) {
+  animation-delay: 272ms;
+}
+@keyframes fx-bar-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+:root[data-fx] .main:not([data-arrival='revisit']) .progress-fill {
+  transform-origin: left center;
+  animation: fx-bar-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+/* --- Things that are pressed give a little --- */
+:root[data-fx] :is(.btn, .chip, .icon-btn, .stepper-btn, .set-row, .swatch) {
+  transition:
+    transform 0.12s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+:root[data-fx] :is(.btn, .chip, .set-row):active {
+  transform: scale(0.97);
+}
+:root[data-fx] :is(.icon-btn, .stepper-btn, .swatch):active {
+  transform: scale(0.88);
+}
+@keyframes fx-pop {
+  0% {
+    transform: scale(0.8);
+  }
+  55% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+/* The tab that was just chosen. */
+:root[data-fx] .nav-item.active svg {
+  animation: fx-pop 340ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+/* A number that just changed (useChangeCount), and the wishlist button as it turns on. */
+:root[data-fx] .fx-bump {
+  animation: fx-pop 320ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+:root[data-fx] .owned-status.fx-bump {
+  transform-origin: left center;
+}
+:root[data-fx] .btn.fx-pop svg {
+  animation: fx-pop 380ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+/* --- Sheets and toasts arrive --- */
+:root[data-fx] .backdrop {
+  animation: fx-fade-in 160ms ease-out;
+}
+@keyframes fx-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+}
+:root[data-fx] .toast {
+  animation: fx-toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* --- A card's picture on its page (src/ui/HoloCard.tsx) --- */
+.holo {
+  --tilt-x: 0;
+  --tilt-y: 0;
+  --tilt: 0;
+}
+.holo-foil,
+.holo-glare,
+.holo-sweep {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* The shadow falls away from the light, whichever way the card leans. */
+:root[data-fx] .holo {
+  box-shadow: calc(var(--tilt-x) * -16px) calc(12px + var(--tilt-y) * -12px) 32px rgba(0, 0, 0, 0.5);
+}
+:root[data-fx] .holo:not(.holo-plain) {
+  transform: perspective(900px) rotateY(calc(var(--tilt-x) * 10deg)) rotateX(calc(var(--tilt-y) * -10deg));
+}
+:root[data-fx] .holo-glare {
+  display: block;
+  background: radial-gradient(
+    circle at calc(50% + var(--tilt-x) * 42%) calc(50% + var(--tilt-y) * 42%),
+    rgba(255, 255, 255, 0.8),
+    rgba(255, 255, 255, 0.14) 38%,
+    transparent 62%
+  );
+  mix-blend-mode: soft-light;
+  opacity: calc(0.16 + var(--tilt) * 0.7);
+}
+/* A card that is owned has foil in it. */
+:root[data-fx] .holo-owned .holo-foil {
+  display: block;
+  background: repeating-linear-gradient(118deg, #ff5a5a 0%, #ffd54a 9%, #7dff8a 18%, #5ad8ff 27%, #8a7dff 36%, #ff6bd6 45%, #ff5a5a 54%);
+  background-size: 220% 220%;
+  background-position: calc(50% + var(--tilt-x) * 38%) calc(50% + var(--tilt-y) * 38%);
+  mix-blend-mode: soft-light;
+  opacity: calc(0.08 + var(--tilt) * 0.42);
+}
+@keyframes fx-sweep {
+  from {
+    background-position: 130% 0;
+    opacity: 1;
+  }
+  to {
+    background-position: -30% 0;
+    opacity: 0;
+  }
+}
+:root[data-fx] .holo-sweep {
+  display: block;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.6) 50%, transparent 62%);
+  background-size: 300% 100%;
+  background-repeat: no-repeat;
+  mix-blend-mode: overlay;
+  animation: fx-sweep 900ms 260ms ease-out both;
+}
+
+/* --- Celebrations (src/ui/fx.ts) --- */
+.fx-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+  overflow: hidden;
+}
+.fx-spark {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+}
+.fx-confetti {
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 13px;
+  border-radius: 2px;
+}
+.fx-banner {
+  position: fixed;
+  top: calc(var(--safe-t) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 91;
+  max-width: calc(100vw - 32px);
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: var(--shadow);
+}
+@keyframes fx-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -18px) scale(0.9);
+  }
+}
+:root[data-fx] .fx-banner {
+  animation: fx-banner-in 380ms cubic-bezier(0.3, 1.4, 0.5, 1);
+}

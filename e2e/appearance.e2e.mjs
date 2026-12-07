@@ -50,7 +50,7 @@ export default [
       assert.equal(await page.run(overflowsSideways), false);
 
       // After a reload it is all still there, and another screen wears the colour.
-      await page.run(() => {
+      await page.leave(() => {
         location.hash = '#/sets';
         location.reload();
       });

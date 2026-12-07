@@ -32,6 +32,7 @@ import { sampleRgba } from '@/scanner/grid';
 import { addLiveArtwork, matchStillCard } from '@/scanner/live-artwork';
 import type { PocketEntry } from '@/scanner/page';
 import { Toast, useToast } from '@/ui/components';
+import { celebrateAdd } from '@/ui/fx';
 import { CameraIcon, CheckIcon, CloseIcon, MinusIcon, PlusIcon } from '@/ui/icons';
 import { useBackHandler } from '@/ui/back';
 import { href } from '@/ui/router';
@@ -205,6 +206,7 @@ export default function ScanPage() {
 
   const addCard = useCallback(
     async (card: CatalogCard, set: CatalogSet, trackKey?: string) => {
+      const before = (await db.collection.get(card.id))?.qty ?? 0;
       await recordScan(card, 1, scanner.engine ?? (recognizer ?? getRecognizer()).engine ?? 'photo');
       recordAdded(card, set, 1);
       // A snapped photo is one card: once it is added, back to the camera for the next.
@@ -223,6 +225,8 @@ export default function ScanPage() {
       }
       showLast(card, set);
       if ('vibrate' in navigator) navigator.vibrate?.(30);
+      // The last card a set lacked gets its confetti here too (src/ui/fx.ts).
+      void celebrateAdd(index, card, before);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [scanner.engine, recognizer, showLast],

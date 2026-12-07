@@ -2,6 +2,7 @@
  * Shared presentational components.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCatalogMaybe } from '@/app/context';
 import { useBackHandler } from './back';
 import type { CatalogCard, CatalogSet, Species } from '@/data/types';
 import { cardImageUrl, speciesSpriteUrl } from '@/data/types';
@@ -12,8 +13,26 @@ import { adjustQty } from '@/data/collection';
 import { cachedImageUrl, isCacheableImage, resolveImage } from '@/data/imageCache';
 import { ManaIcon } from '@/games/mtg/icons';
 import { CardBackFor } from './CardBack';
+import { celebrateAdd } from './fx';
 import { AttributeIcon, BackIcon, EnergyIcon, GAME_TYPE_COLORS, HeartIcon, MinusIcon, PlusIcon, PokeballIcon } from './icons';
 import { href, back } from './router';
+
+/* ---------- motion ---------- */
+
+/**
+ * How many times `value` has changed since the first render. An element keyed by it is made anew on
+ * each change, which replays its CSS animation (`fx-bump`); 0 means "as first drawn", so nothing
+ * moves when a page opens.
+ */
+export function useChangeCount(value: unknown): number {
+  const last = useRef(value);
+  const count = useRef(0);
+  if (last.current !== value) {
+    last.current = value;
+    count.current++;
+  }
+  return count.current;
+}
 
 /* ---------- layout ---------- */
 
@@ -236,13 +255,18 @@ export function CardTile({
   onClick?: () => void;
 }) {
   const owned = !!entry && entry.qty > 0;
+  const qtyChanged = useChangeCount(entry?.qty ?? 0);
   const url = set ? cardImageUrl(card, set.series, 'low') : undefined;
   const body = (
     <>
       {/* Scryfall's image terms (Magic): the copyright, printed bottom-right, stays visible and colors are not altered. */}
       <div className={`card-art${dim && !owned ? ' card-missing' : ''}${card.sid ? ' scryfall-art' : ''}`}>
         <Img src={url} alt={card.name} className="card-img" fallback={<CardPlaceholder card={card} />} />
-        {owned && <span className="qty-badge">×{entry!.qty}</span>}
+        {owned && (
+          <span key={qtyChanged} className={`qty-badge${qtyChanged ? ' fx-bump' : ''}`}>
+            ×{entry!.qty}
+          </span>
+        )}
         {entry?.wanted ? (
           <span className="want-badge" title="Wanted">
             <HeartIcon size={12} filled />
@@ -266,13 +290,13 @@ export function CardTile({
   );
   if (onClick) {
     return (
-      <button type="button" className="card-tile" onClick={onClick}>
+      <button type="button" className="card-tile" data-card={card.id} onClick={onClick}>
         {body}
       </button>
     );
   }
   return (
-    <a className="card-tile" href={href(`/card/${card.id}`)}>
+    <a className="card-tile" data-card={card.id} href={href(`/card/${card.id}`)}>
       {body}
     </a>
   );
@@ -302,6 +326,8 @@ export function CardGrid({ children }: { children: ReactNode }) {
 
 /** Compact +/- control used on tiles and lists. */
 export function QtyStepper({ cardId, qty, size = 'md' }: { cardId: string; qty: number; size?: 'sm' | 'md' | 'lg' }) {
+  const index = useCatalogMaybe();
+  const changed = useChangeCount(qty);
   return (
     <div className={`stepper stepper-${size}`} onClick={(e) => e.stopPropagation()}>
       <button
@@ -313,8 +339,19 @@ export function QtyStepper({ cardId, qty, size = 'md' }: { cardId: string; qty: 
       >
         <MinusIcon size={size === 'lg' ? 22 : 16} />
       </button>
-      <span className="stepper-value">{qty}</span>
-      <button type="button" className="stepper-btn" aria-label="Add one" onClick={() => void adjustQty(cardId, 1)}>
+      <span key={changed} className={`stepper-value${changed ? ' fx-bump' : ''}`}>
+        {qty}
+      </span>
+      <button
+        type="button"
+        className="stepper-btn"
+        aria-label="Add one"
+        onClick={(e) => {
+          const from = e.currentTarget;
+          // A first copy is worth a few sparks; the last card of a set, confetti (src/ui/fx.ts).
+          void adjustQty(cardId, 1).then(() => celebrateAdd(index, index?.cardsById.get(cardId), qty, from));
+        }}
+      >
         <PlusIcon size={size === 'lg' ? 22 : 16} />
       </button>
     </div>

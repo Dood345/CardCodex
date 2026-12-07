@@ -28,7 +28,7 @@ export async function startApp() {
 export async function openApp(page, base, game, hash = '#/sets') {
   await page.goto(`${base}/#/sets`);
   await page.waitFor(() => document.readyState === 'complete' && !!window.localStorage, { what: 'the page to load' });
-  await page.run(
+  await page.leave(
     (g, h) => {
       const s = JSON.parse(localStorage.getItem('cardcodex.settings') || '{}');
       s.tourDone = true;

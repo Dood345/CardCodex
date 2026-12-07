@@ -101,7 +101,8 @@ export default [
 
       // Keep it: the deck page shows the same score in its Deck check.
       await page.run(() => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Keep this deck').click());
-      await page.waitFor(() => /^#\/decks\/(?!build)/.test(location.hash) && !!document.querySelector('.advisor-head'), { what: 'the kept deck page' });
+      // The build page has a Deck check of its own, and stays on screen for a moment after the address has changed: wait until it has gone.
+      await page.waitFor(() => /^#\/decks\/(?!build)/.test(location.hash) && !document.querySelector('.build-result') && !document.documentElement.dataset.nav && !!document.querySelector('.advisor-head'), { what: 'the kept deck page' });
       await page.run(() => {
         const head = document.querySelector('.advisor-head');
         if (head.getAttribute('aria-expanded') !== 'true') head.click();

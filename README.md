@@ -125,6 +125,12 @@ with Capacitor. Your collection lives only on your device.
   fetched by a build script.
 - **Appearance** – system, dark or light theme; six accent colours; a true black background for the
   dark theme on OLED screens; three card sizes.
+- **Animations and effects** – pages slide in the direction you are going, and a card's picture travels
+  between its tile and its page. On the card page the picture leans and catches the light as you tilt the
+  phone (or move the mouse), with foil in it once you own the card; Magic pictures are shown as Scryfall
+  serves them, with nothing drawn over them. The first copy of a card throws a few sparks, and the last
+  card of a set brings confetti. One switch in Settings → Appearance turns all of it off, and it is off
+  while the device asks for reduced motion.
 - **Deck check** – every deck page has a "Deck check" that scores the deck out of 100, part by part
   with a one-line finding each (for Pokémon: deck rules including ACE SPEC and Radiant limits, Basics
   for the opening hand, evolution lines, Energy, draw and search, power, synergy, focus, era), and

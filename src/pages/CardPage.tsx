@@ -7,7 +7,8 @@ import { usePrices } from '@/data/prices';
 import { cardImageUrl } from '@/data/types';
 import { normalizeText } from '@/data/normalize';
 import { AddToDeckButton } from '@/ui/AddToDeck';
-import { CardGrid, CardTile, EmptyState, Img, QtyStepper, SetBadge, TopBar, CardPlaceholder } from '@/ui/components';
+import { CardGrid, CardTile, EmptyState, Img, QtyStepper, SetBadge, TopBar, CardPlaceholder, useChangeCount } from '@/ui/components';
+import { HoloCard } from '@/ui/HoloCard';
 import { HeartIcon, MinusIcon, PlusIcon } from '@/ui/icons';
 import { ValuePanel } from '@/ui/ValuePanel';
 import { href } from '@/ui/router';
@@ -26,6 +27,9 @@ export default function CardPage({ id }: { id: string }) {
   useEffect(() => {
     if (entry?.variants) setShowVariants(true);
   }, [entry?.variants]);
+
+  const qtyChanged = useChangeCount(entry?.qty ?? 0);
+  const wantChanged = useChangeCount(!!entry?.wanted);
 
   const otherPrintings = useMemo(() => {
     if (!card) return [];
@@ -50,7 +54,8 @@ export default function CardPage({ id }: { id: string }) {
     <>
       <TopBar title={card.name} subtitle={`${set.name} · ${formatCardNumber(card, set)}`} backTo={`/sets/${set.id}`} />
       <section className="card-detail">
-        <div className="card-detail-art">
+        {/* Scryfall's pictures (Magic) are shown as they are: no tilt and nothing over them. */}
+        <HoloCard owned={qty > 0} plain={!!card.sid}>
           <Img
             src={cardImageUrl(card, set.series, 'high')}
             alt={card.name}
@@ -58,20 +63,22 @@ export default function CardPage({ id }: { id: string }) {
             fallback={<CardPlaceholder card={card} />}
             eager
           />
-        </div>
+        </HoloCard>
         <div className="card-detail-body">
           <div className="owned-panel">
             <div className="owned-row">
               <div>
                 <div className="owned-label">In collection</div>
-                <div className="owned-status">{qty > 0 ? `${qty} ${qty === 1 ? 'copy' : 'copies'}` : 'Not owned'}</div>
+                <div key={qtyChanged} className={`owned-status${qtyChanged ? ' fx-bump' : ''}`}>
+                  {qty > 0 ? `${qty} ${qty === 1 ? 'copy' : 'copies'}` : 'Not owned'}
+                </div>
               </div>
               <QtyStepper cardId={card.id} qty={qty} size="lg" />
             </div>
             <div className="owned-actions">
               <button
                 type="button"
-                className={`btn ${wanted ? 'primary' : ''}`}
+                className={`btn ${wanted ? 'primary' : ''}${wanted && wantChanged ? ' fx-pop' : ''}`}
                 onClick={() => void toggleWanted(card.id)}
                 aria-pressed={wanted}
               >
