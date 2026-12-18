@@ -52,9 +52,12 @@ export interface CatalogSet {
   total: number;
   /** Set abbreviation printed on the cards ("SVI", "LOB"), or "". */
   abbr: string;
-  /** True when TCGdex hosts a logo at `${ASSETS}/${series}/${id}/logo.webp`. */
+  /** True when TCGdex has a logo for the set. A copy ships with the app at `data/set-logos/set-${id}.webp`. */
   logo?: boolean;
-  /** Pokémon: TCGdex hosts a symbol at `${ASSETS}/${series}/${id}/symbol.webp` (true), or only as `symbol.png` ('png'). */
+  /**
+   * Pokémon: the set has a symbol at TCGdex, as `symbol.webp` (true) or only as `symbol.png` ('png'). A copy
+   * ships with the app at `data/set-symbols/set-${id}.webp|png` (scripts/build-set-icons.mjs).
+   */
   symbol?: boolean | 'png';
   /**
    * Magic: the set's symbol as Scryfall draws it, a file shipped with the app at
@@ -62,7 +65,10 @@ export interface CatalogSet {
    * main set's symbol on its tokens and promos. Absent where Scryfall has only its blank stand-in.
    */
   icon?: string;
-  /** Yu-Gi-Oh!: YGOPRODeck has a picture of the product (the pack, box or tin) at `images/sets/${abbr}.jpg`. */
+  /**
+   * Yu-Gi-Oh!: YGOPRODeck has a picture of the product (the pack, box or tin). A small copy ships with the
+   * app at `data/ygo/set-art/set-${abbr}.webp` (scripts/build-set-icons.mjs).
+   */
   art?: boolean;
 }
 
@@ -260,24 +266,29 @@ export function speciesArtworkUrl(id: number): string {
 }
 
 export function setLogoUrl(set: CatalogSet): string | undefined {
-  return set.logo ? `${TCGDEX_ASSETS}/${set.series}/${set.id}/logo.webp` : undefined;
-}
-
-export function setSymbolUrl(set: CatalogSet): string | undefined {
-  return set.symbol ? `${TCGDEX_ASSETS}/${set.series}/${set.id}/symbol.${set.symbol === 'png' ? 'png' : 'webp'}` : undefined;
-}
-
-/** The set symbol file shipped with the app (Magic), relative to the app's base. "set-" keeps Conflux's "con" from being a file Windows cannot hold. */
-export function setIconUrl(set: CatalogSet): string | undefined {
-  return set.icon ? `${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/mtg/set-icons/set-${set.icon}.svg` : undefined;
+  return set.logo ? shipped(`set-logos/set-${set.id}.webp`) : undefined;
 }
 
 /**
- * The picture of a Yu-Gi-Oh! product at YGOPRODeck (or the mirror set in Settings). Like their card pictures
- * it is fetched once per device and stored (src/data/imageCache.ts): their guide forbids hotlinking.
+ * The set pictures of all three games ship with the app (scripts/build-set-icons.mjs), under the app's
+ * base: the Sets list shows them at once and without a connection, and asks no other site for them.
+ * Every file is named "set-…": Conflux's Magic symbol is "con", a file name Windows cannot hold.
  */
+const shipped = (path: string): string => `${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/${path}`;
+
+/** The Pokémon set symbol, a copy of TCGdex's file. */
+export function setSymbolUrl(set: CatalogSet): string | undefined {
+  return set.symbol ? shipped(`set-symbols/set-${set.id}.${set.symbol === 'png' ? 'png' : 'webp'}`) : undefined;
+}
+
+/** The Magic set symbol, as Scryfall draws it. */
+export function setIconUrl(set: CatalogSet): string | undefined {
+  return set.icon ? shipped(`mtg/set-icons/set-${set.icon}.svg`) : undefined;
+}
+
+/** The picture of a Yu-Gi-Oh! product, a small copy of YGOPRODeck's (their guide asks that pictures be downloaded and kept, not linked to). */
 export function setArtUrl(set: CatalogSet): string | undefined {
-  return set.art && set.abbr ? `${ygoImageBase}/sets/${set.abbr}.jpg` : undefined;
+  return set.art && set.abbr ? shipped(`ygo/set-art/set-${set.abbr}.webp`) : undefined;
 }
 
 /** The small picture that stands for a set in lists: its symbol (Pokémon) or its product picture (Yu-Gi-Oh!). Magic's is `setIconUrl`. */

@@ -1,26 +1,25 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it } from 'vitest';
-import { checkSetIcons, ICON_DIR, iconFile, iconNames, iconProblem } from '../../scripts/build-set-icons.mjs';
+import { describe, expect, it } from 'vitest';
+import { checkSetIcons, ICON_DIR, iconFile, iconNames, iconProblem, imageKind, SET_PICTURE_DIRS, setPictureFiles } from '../../scripts/build-set-icons.mjs';
 import { expandMtgCatalog, type MtgCatalogFile } from '@/games/mtg/catalog';
 import { setIconName } from '@/games/mtg/scryfall';
 import { expandYgoCatalog, type YgoCatalogFile } from '@/games/ygo/catalog';
 import { SetBadge } from '@/ui/components';
-import { isCacheableImage } from './imageCache';
-import { configureYgoImages, setArtUrl, setBadgeUrl, setIconUrl, setLogoUrl, setSymbolUrl, type Catalog, type CatalogSet } from './types';
+import { setArtUrl, setBadgeUrl, setIconUrl, setLogoUrl, setSymbolUrl, type Catalog, type CatalogSet } from './types';
 
 const set = (over: Partial<CatalogSet>): CatalogSet => ({ id: 'swsh9', name: 'Brilliant Stars', series: 'swsh', seriesName: 'Sword & Shield', releaseDate: '2022-02-25', official: 172, total: 186, abbr: 'BRS', ...over });
 
-afterEach(() => configureYgoImages(''));
-
 describe('where a set\'s small picture comes from', () => {
-  it('Pokémon: the TCGdex symbol, as WebP or, where that is all there is, as PNG', () => {
-    expect(setSymbolUrl(set({ symbol: true }))).toBe('https://assets.tcgdex.net/en/swsh/swsh9/symbol.webp');
-    expect(setSymbolUrl(set({ id: 'swsh4', symbol: 'png' }))).toBe('https://assets.tcgdex.net/en/swsh/swsh4/symbol.png');
+  it('Pokémon: the copy of the TCGdex symbol shipped with the app, WebP or, where that is all there is, PNG', () => {
+    expect(setSymbolUrl(set({ symbol: true }))).toBe('/data/set-symbols/set-swsh9.webp');
+    expect(setSymbolUrl(set({ id: 'swsh4', symbol: 'png' }))).toBe('/data/set-symbols/set-swsh4.png');
     expect(setSymbolUrl(set({}))).toBeUndefined();
     expect(setBadgeUrl(set({ symbol: true }))).toBe(setSymbolUrl(set({ symbol: true })));
-    // The logo is a different picture, for the set's own page.
-    expect(setLogoUrl(set({ logo: true, symbol: 'png' }))).toBe('https://assets.tcgdex.net/en/swsh/swsh9/logo.webp');
+    // The logo is a different picture, for the set's own page, shipped as well.
+    expect(setLogoUrl(set({ logo: true, symbol: 'png' }))).toBe('/data/set-logos/set-swsh9.webp');
+    expect(setLogoUrl(set({}))).toBeUndefined();
   });
 
   it('Magic: a file shipped with the app, never an address at Scryfall', () => {
@@ -29,16 +28,17 @@ describe('where a set\'s small picture comes from', () => {
     expect(setBadgeUrl(set({ icon: 'xln' }))).toBeUndefined();
   });
 
-  it('Yu-Gi-Oh!: the product picture at YGOPRODeck, named by the set code and kept on the device after the first view', () => {
+  it('Yu-Gi-Oh!: the small copy of the product picture shipped with the app, named by the set code', () => {
     const lob = set({ id: 'lob', abbr: 'LOB', art: true });
-    expect(setArtUrl(lob)).toBe('https://images.ygoprodeck.com/images/sets/LOB.jpg');
+    expect(setArtUrl(lob)).toBe('/data/ygo/set-art/set-LOB.webp');
     expect(setBadgeUrl(lob)).toBe(setArtUrl(lob));
-    expect(isCacheableImage(setArtUrl(lob))).toBe(true);
     expect(setArtUrl(set({ id: 'lob', abbr: 'LOB' }))).toBeUndefined();
     expect(setArtUrl(set({ id: 'x', abbr: '', art: true }))).toBeUndefined();
-    // The mirror set in Settings serves the set pictures as it serves the card pictures.
-    configureYgoImages('https://mirror.example/ygo/');
-    expect(setArtUrl(lob)).toBe('https://mirror.example/ygo/sets/LOB.jpg');
+  });
+
+  it('no set picture is asked of another site', () => {
+    const urls = [setSymbolUrl(set({ symbol: true })), setSymbolUrl(set({ symbol: 'png' })), setIconUrl(set({ icon: 'xln' })), setArtUrl(set({ abbr: 'LOB', art: true }))];
+    for (const url of urls) expect(url).toMatch(/^\/data\//);
   });
 });
 
@@ -60,7 +60,8 @@ describe('the set badge', () => {
   });
 
   it('asks for a picture where there is one', () => {
-    expect(renderToStaticMarkup(<SetBadge set={set({ id: 'swsh4', symbol: 'png' })} />)).toContain('src="https://assets.tcgdex.net/en/swsh/swsh4/symbol.png"');
+    expect(renderToStaticMarkup(<SetBadge set={set({ id: 'swsh4', symbol: 'png' })} />)).toContain('src="/data/set-symbols/set-swsh4.png"');
+    expect(renderToStaticMarkup(<SetBadge set={set({ id: 'lob', abbr: 'LOB', art: true })} />)).toContain('src="/data/ygo/set-art/set-LOB.webp"');
   });
 });
 
@@ -99,8 +100,33 @@ describe('a set symbol file (scripts/build-set-icons.mjs)', () => {
 describe('the catalogs on disk', () => {
   const read = <T,>(rel: string): T => JSON.parse(readFileSync(new URL(`../../public/data/${rel}`, import.meta.url), 'utf8')) as T;
 
-  it('Magic: every symbol a set names is shipped, and nothing else is (npm run set-icons after npm run catalog:mtg)', () => {
+  it('every picture a set needs is shipped, for all three games, and nothing else is (npm run set-icons)', () => {
     expect(checkSetIcons()).toEqual([]);
+    for (const game of ['pokemon', 'pokemon-logos', 'mtg', 'ygo'] as const) {
+      const files = setPictureFiles(game).map((f) => f.file).sort();
+      expect(readdirSync(SET_PICTURE_DIRS[game]).sort(), game).toEqual(files);
+      // "set-" before every name: no file can be one Windows cannot hold (con, aux, nul, prn).
+      for (const f of files) expect(f, game).toMatch(/^set-[A-Za-z0-9._-]+\.(svg|webp|png)$/);
+    }
+  });
+
+  it('the pictures are small: under a megabyte of symbols a game, under three of Yu-Gi-Oh! products and of Pokémon logos', () => {
+    const size = (game: 'pokemon' | 'pokemon-logos' | 'mtg' | 'ygo') => readdirSync(SET_PICTURE_DIRS[game]).reduce((n, f) => n + statSync(join(SET_PICTURE_DIRS[game], f)).size, 0);
+    expect(size('pokemon')).toBeLessThan(1_000_000);
+    expect(size('mtg')).toBeLessThan(1_000_000);
+    expect(size('ygo')).toBeLessThan(3_000_000);
+    expect(size('pokemon-logos')).toBeLessThan(2_700_000);
+  });
+
+  it('tells a WebP, a PNG and a JPEG by their first bytes', () => {
+    expect(imageKind(readFileSync(join(SET_PICTURE_DIRS.pokemon, 'set-swsh9.webp')))).toBe('webp');
+    expect(imageKind(readFileSync(join(SET_PICTURE_DIRS.pokemon, 'set-swsh4.png')))).toBe('png');
+    expect(imageKind(readFileSync(join(SET_PICTURE_DIRS.ygo, 'set-LOB.webp')))).toBe('webp');
+    expect(imageKind(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe('jpg');
+    expect(imageKind(new TextEncoder().encode('<!doctype html><html></html>'))).toBeUndefined();
+  });
+
+  it('Magic: a set names its symbol, its tokens and promos the main set\'s', () => {
     const names = iconNames();
     expect(names.length).toBeGreaterThan(300);
     expect(readdirSync(ICON_DIR).sort()).toEqual(names.map(iconFile).sort());
@@ -117,7 +143,8 @@ describe('the catalogs on disk', () => {
     expect(icon('wc97')).toBeUndefined();
   });
 
-  it('Yu-Gi-Oh!: nine sets in ten have a product picture', () => {
+  it('Yu-Gi-Oh!: nine sets in ten have a product picture, one file per set code', () => {
+    expect(setPictureFiles('ygo').length).toBeGreaterThan(500);
     const sets = expandYgoCatalog(read<YgoCatalogFile>('ygo/catalog.json')).sets;
     expect(sets.find((s) => s.id === 'lob')).toMatchObject({ abbr: 'LOB', art: true });
     expect(sets.find((s) => s.id === 'dds')?.art).toBeUndefined();
@@ -131,5 +158,7 @@ describe('the catalogs on disk', () => {
     expect(sets.find((s) => s.id === 'swsh9')?.symbol).toBe(true);
     expect(sets.find((s) => s.id === 'swsh4')?.symbol).toBe('png');
     expect(sets.filter((s) => s.symbol).length).toBeGreaterThan(140);
+    expect(setPictureFiles('pokemon').length).toBe(sets.filter((s) => s.symbol).length);
+    expect(setPictureFiles('pokemon-logos').length).toBe(sets.filter((s) => s.logo).length);
   });
 });

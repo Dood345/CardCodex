@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { syncSetIcons } from './build-set-icons.mjs';
 import { writeDataManifest } from './data-manifest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -194,3 +195,5 @@ log(`Wrote ${path.relative(ROOT, OUT)} (${(json.length / 1e6).toFixed(2)} MB)`);
 // Versions for the web app's cache busting (see scripts/data-manifest.mjs).
 const manifest = writeDataManifest();
 log(`Wrote public/data/manifest.json (ygo/catalog.json v=${manifest.files['ygo/catalog.json'].hash})`);
+// The product pictures of the sets ship with the app as small copies (scripts/build-set-icons.mjs).
+await syncSetIcons({ games: ['ygo'], log });

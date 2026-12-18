@@ -26,7 +26,7 @@ with Capacitor. Your collection lives only on your device.
   name with its owned count, letters on the quick scroll, and a tap opens every printing of that
   name with the same collected/missing filter.
 - **Sets (binder view)** – every series and set from Base Set to the current releases, with set
-  symbols, logos and completion bars. Open a set to see its cards in number order, A–Z or with the
+  symbols, logos (both shipped with the app, so they show at once and offline) and completion bars. Open a set to see its cards in number order, A–Z or with the
   ones you own most copies of first; cards you don't own are dimmed. **Quick add** mode turns every tile into a one-tap "+1" for fast inventory entry.
 - **Search** – instant search across ~21k cards by name, set name, set code (`SVI`, `PAL`) or
   printed number (`057/198`), with filters for owned/missing/wanted, kind, energy type, rarity and
@@ -164,8 +164,9 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
 - **Printings are the unit**: every catalog entry is one printed set code (`LOB-EN001`), so the
   Sets tab (grouped by release year, ~1,037 sets), binders and quantities all work per printing, and
   a card page lists the other printings of the same card.
-- **A set shows its product**: the pack, box or tin, for the 910 sets YGOPRODeck has a picture of,
-  fetched once and kept on the device like the card pictures; the set code stands in for the rest.
+- **A set shows its product**: the pack, box or tin, for the 910 sets YGOPRODeck has a picture of.
+  Small copies ship with the app (565 pictures, 132 px at most, 2.5 MB), as their guide asks
+  ("download and re-host the images yourself"); the set code stands in for the rest.
 - **Card facts**: card type, attribute, monster type / spell & trap property, Level/Rank/Link,
   ATK/DEF, archetype link, rarity and passcode. Search understands names, archetypes, monster types,
   set names, set codes and 8-digit passcodes; filters narrow by attribute, rarity and year.
@@ -315,8 +316,9 @@ npm run catalog:ygo
 npm run catalog:mtg
 ```
 
-`npm run catalog:mtg` also fetches the set symbols of new sets (`npm run set-icons` does only that),
-and `npm run catalog -- --symbols-only` looks the Pokémon set symbols up again without a rebuild.
+Each catalog build also fetches the set pictures of its new sets into `public/data` (`npm run set-icons`
+does only that, for all three games or one kind with `-- --game pokemon|pokemon-logos|mtg|ygo`), and
+`npm run catalog -- --symbols-only` looks the Pokémon set symbols up again without a rebuild.
 
 ```bash
 npm run hashes
@@ -479,7 +481,7 @@ TCGdex has no picture of (about 6 % of the catalog), card images provided by
 [Scrydex](https://scrydex.com), used with their permission ([record](docs/scrydex-permission.md)).
 Pokédex data and sprites:
 [PokéAPI](https://pokeapi.co). Yu-Gi-Oh! card data and images: [YGOPRODeck](https://ygoprodeck.com).
-Yu-Gi-Oh! product pictures in the Sets list: YGOPRODeck as well.
+Yu-Gi-Oh! product pictures in the Sets list: YGOPRODeck as well. Pokémon set symbols and logos: TCGdex.
 Magic: The Gathering card data, card images and set symbol drawings: [Scryfall](https://scryfall.com);
 CardCodex is not produced by or endorsed by Scryfall.
 Card values: TCGplayer market prices by way of [TCGCSV](https://tcgcsv.com) (Pokémon, Yu-Gi-Oh!) and
@@ -493,4 +495,7 @@ CardCodex is unofficial Fan Content permitted under the Fan Content Policy. Not 
 Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast
 LLC.
 
-Licensed under GPL-3.0 – see [LICENSE](LICENSE).
+Licensed under GPL-3.0 – see [LICENSE](LICENSE). The licence covers CardCodex's own code and text. The
+set pictures shipped under `public/data` (`set-symbols/`, `set-logos/`, `mtg/set-icons/`, `ygo/set-art/`) are copies of
+their owners' work (The Pokémon Company, Wizards of the Coast, Konami), kept there so the app can show
+them offline; they are not CardCodex's to license and are not under the GPL.
