@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { syncSetIcons } from './build-set-icons.mjs';
 import { writeDataManifest } from './data-manifest.mjs';
 import { fillScrydexImages } from './scrydex-images.mjs';
 
@@ -395,6 +396,8 @@ async function symbolsOnly() {
   fs.writeFileSync(file, JSON.stringify(catalog));
   const manifest = writeDataManifest(OUT);
   log('catalog.json version:', manifest.files['catalog.json'].hash);
+  // The symbols and logos themselves ship with the app: fetch the new ones, drop the ones no set has any more.
+  await syncSetIcons({ games: ['pokemon', 'pokemon-logos'], log });
 }
 
 async function buildSets() {
@@ -584,6 +587,8 @@ async function main() {
   fs.writeFileSync(path.join(OUT, 'species.json'), spStr);
   // Versions for the web app's cache busting (see scripts/data-manifest.mjs).
   const manifest = writeDataManifest(OUT);
+  // The set symbols and logos ship with the app (scripts/build-set-icons.mjs): new sets bring new files.
+  await syncSetIcons({ games: ['pokemon', 'pokemon-logos'], log });
 
   // Report
   const byId = new Map(cards.map((c) => [c.id, c]));

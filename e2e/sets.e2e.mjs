@@ -1,6 +1,6 @@
 /**
- * The small picture beside each set: a symbol from TCGdex (Pokémon), a symbol shipped with the app
- * (Magic), the product's picture (Yu-Gi-Oh!), and the set code where there is none.
+ * The small picture beside each set, shipped with the app for all three games: a symbol (Pokémon, Magic)
+ * or the product's picture (Yu-Gi-Oh!), and the set code where there is none. No other site is asked.
  *
  * The Pokémon check is the one that would have caught the blank symbols of 2.4.1: a picture that is
  * still loading was placed against the page, not its badge, so the browser's lazy loading never took a
@@ -33,43 +33,64 @@ const badgeOf = (page, id) =>
 
 export default [
   {
-    name: 'Pokémon: the symbol of a set far down the list is asked for once the list is scrolled to it',
+    name: 'Pokémon: the symbol of a set far down the list shows once the list is scrolled to it, and the logo on its page, from the files shipped with the app',
     async run({ page, base }) {
       await openApp(page, base, 'pokemon', '#/sets');
       await waitForSets(page);
       // Brilliant Stars is some sixty sets down: off the first screen by several thousand pixels.
       assert.ok((await scrollTo(page, 'swsh9')) > 2000, 'the list scrolled a long way');
-      // With the network it becomes the picture; without it (a closed-off test machine) the request fails and the
-      // set code stands in. Either way the picture was asked for: the bug left the shimmer for good.
-      const settled = await page.waitFor(
+      // The bug left the shimmer for good: the picture was never asked for.
+      const picture = await page.waitFor(
         (sel) => {
-          const badge = document.querySelector(`${sel} .set-badge`);
-          return !badge.querySelector('.img-skeleton') && (badge.querySelector('img') ? 'picture' : 'text');
+          const img = document.querySelector(`${sel} .set-badge img`);
+          return img && !img.classList.contains('img-hidden') && img.naturalWidth > 0 ? { src: img.getAttribute('src'), sameOrigin: new URL(img.src).origin === location.origin } : null;
         },
-        { args: [rowOf('swsh9')], timeout: 30_000, what: 'the symbol of Brilliant Stars to be asked for' },
+        { args: [rowOf('swsh9')], timeout: 30_000, what: 'the symbol of Brilliant Stars to show' },
       );
-      assert.ok(['picture', 'text'].includes(settled));
-      // Every set on screen is past its shimmer too, or on its way: its picture is asked for, not waiting to be seen.
-      const waiting = await page.waitFor(
+      assert.match(picture.src, /\/data\/set-symbols\/set-swsh9\.webp$/);
+      assert.equal(picture.sameOrigin, true, 'the symbol is the app\'s own file');
+      // Every set on screen that has a symbol shows it.
+      const shown = await page.waitFor(
         () => {
-          const stuck = [...document.querySelectorAll('.set-row')].filter((row) => {
+          const rows = [...document.querySelectorAll('.set-row')].filter((row) => {
             const r = row.getBoundingClientRect();
-            const img = row.querySelector('.set-badge img');
-            return r.bottom > 80 && r.top < innerHeight - 80 && row.querySelector('.img-skeleton') && img && img.loading !== 'eager';
+            return r.bottom > 80 && r.top < innerHeight - 80;
           });
-          return stuck.length === 0 ? 'none' : null;
+          return rows.some((row) => row.querySelector('.img-skeleton')) ? null : rows.filter((row) => row.querySelector('.set-badge img')).length;
         },
-        { timeout: 30_000, what: 'every symbol on screen to be asked for' },
+        { timeout: 30_000, what: 'every symbol on screen to show' },
       );
-      assert.equal(waiting, 'none');
-      // A symbol TCGdex has only as a PNG (Vivid Voltage) is asked for as one.
+      assert.ok(shown >= 3, `${shown} symbols on screen`);
+      // A symbol TCGdex has only as a PNG (Vivid Voltage) ships as one.
       await scrollTo(page, 'swsh4');
-      const viv = await page.waitFor((sel) => document.querySelector(`${sel} .set-badge img`)?.getAttribute('src') ?? document.querySelector(`${sel} .set-badge`)?.textContent.trim(), {
-        args: [rowOf('swsh4')],
-        what: 'the badge of Vivid Voltage',
-      });
-      assert.ok(viv === 'VIV' || viv.endsWith('/swsh/swsh4/symbol.png'), `Vivid Voltage shows its PNG symbol (or its code without the network): ${viv}`);
+      const viv = await page.waitFor((sel) => {
+        const img = document.querySelector(`${sel} .set-badge img`);
+        return img && img.naturalWidth > 0 && img.getAttribute('src');
+      }, { args: [rowOf('swsh4')], what: 'the symbol of Vivid Voltage' });
+      assert.match(viv, /\/data\/set-symbols\/set-swsh4\.png$/);
+      // A set without a symbol shows its code.
+      assert.deepEqual(await badgeOf(page, 'swsh9tg'), { state: 'text', text: 'BRS:TG' });
+      // Nothing was asked of TCGdex for a set symbol.
+      const asked = await page.run(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /symbol\.(webp|png)/.test(n) && !n.startsWith(location.origin)));
+      assert.deepEqual(asked, [], 'no symbol is asked of another site');
       assert.equal(await page.run(overflowsSideways), false, 'the Sets list fits the phone width');
+      // The set's own page shows its logo, a file of the app's as well.
+      await openApp(page, base, 'pokemon', '#/sets/swsh9');
+      const logo = await page.waitFor(
+        () => {
+          const img = document.querySelector('img.set-logo');
+          return img && !img.classList.contains('img-hidden') && img.naturalWidth > 0
+            ? { src: img.getAttribute('src'), sameOrigin: new URL(img.src).origin === location.origin, height: Math.round(img.getBoundingClientRect().height), natural: img.naturalHeight }
+            : null;
+        },
+        { timeout: 60_000, what: 'the logo of Brilliant Stars' },
+      );
+      assert.match(logo.src, /\/data\/set-logos\/set-swsh9\.webp$/);
+      assert.equal(logo.sameOrigin, true, "the logo is the app's own file");
+      assert.ok(logo.height > 20 && logo.height <= 64, `the logo is ${logo.height} px high`);
+      assert.ok(logo.natural <= 192, `the file is ${logo.natural} px high`);
+      const fromTcgdex = await page.run(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/(logo|symbol)\.(webp|png)/.test(n)));
+      assert.deepEqual(fromTcgdex, [], 'no logo or symbol is asked of TCGdex');
     },
   },
   {
@@ -113,35 +134,29 @@ export default [
     },
   },
   {
-    name: "Yu-Gi-Oh!: a set shows the picture of its product, and its code where there is none",
+    name: 'Yu-Gi-Oh!: a set shows the picture of its product from the files shipped with the app, and its code where there is none',
     async run({ page, base }) {
       await openApp(page, base, 'ygo', '#/sets');
-      // A mirror on this machine that has no pictures: the check sees what is asked for and asks YGOPRODeck for nothing.
-      const mirror = `${base}/e2e-no-pictures`;
-      await page.leave((m) => {
-        const s = JSON.parse(localStorage.getItem('cardcodex.settings') || '{}');
-        s.ygoImageBase = m;
-        localStorage.setItem('cardcodex.settings', JSON.stringify(s));
-        location.reload();
-      }, mirror);
       await waitForSets(page);
       await scrollTo(page, 'lob');
-      const asked = await page.waitFor((url) => performance.getEntriesByType('resource').some((e) => e.name === url) && url, {
-        args: [`${mirror}/sets/LOB.jpg`],
-        timeout: 30_000,
-        what: 'the picture of Legend of Blue Eyes White Dragon to be asked for',
-      });
-      assert.equal(asked, `${mirror}/sets/LOB.jpg`);
-      // The mirror has no such picture, so the set code stands in.
-      const lob = await page.waitFor((sel) => {
-        const badge = document.querySelector(`${sel} .set-badge`);
-        return !badge.querySelector('.img-skeleton') && !badge.querySelector('img') && badge.textContent.trim();
-      }, { args: [rowOf('lob')], what: 'the set code to stand in for a missing picture' });
-      assert.equal(lob, 'LOB');
-      // A set YGOPRODeck has no picture of asks for none.
+      const lob = await page.waitFor(
+        (sel) => {
+          const img = document.querySelector(`${sel} .set-badge img`);
+          return img && !img.classList.contains('img-hidden') && img.naturalWidth > 0
+            ? { src: img.getAttribute('src'), sameOrigin: new URL(img.src).origin === location.origin, side: Math.max(img.naturalWidth, img.naturalHeight) }
+            : null;
+        },
+        { args: [rowOf('lob')], timeout: 30_000, what: 'the picture of Legend of Blue Eyes White Dragon' },
+      );
+      assert.match(lob.src, /\/data\/ygo\/set-art\/set-LOB\.webp$/);
+      assert.equal(lob.sameOrigin, true, "the picture is the app's own file");
+      assert.ok(lob.side > 60 && lob.side <= 132, `a small copy: ${lob.side} px`);
+      // A set YGOPRODeck has no picture of shows its code.
       await scrollTo(page, 'dds');
       assert.deepEqual(await badgeOf(page, 'dds'), { state: 'text', text: 'DDS' });
-      assert.equal(await page.run((url) => performance.getEntriesByType('resource').some((e) => e.name === url), `${mirror}/sets/DDS.jpg`), false, 'no picture is asked for where there is none');
+      // YGOPRODeck is asked for no set picture.
+      const asked = await page.run(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/images/sets/')));
+      assert.deepEqual(asked, [], 'no set picture is asked of YGOPRODeck');
       assert.equal(await page.run(overflowsSideways), false, 'the Sets list fits the phone width');
     },
   },

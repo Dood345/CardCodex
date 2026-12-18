@@ -138,23 +138,36 @@ HEAD requests per set, nothing else looked up, `builtAt` kept.
 
 ## Set pictures
 
-What stands beside a set in the Sets list (`SetBadge` in `src/ui/components.tsx`) differs by game:
+What stands beside a set in the Sets list (`SetBadge` in `src/ui/components.tsx`) ships with the app for
+all three games, so the list shows it at once, offline, and asks no other site for it:
 
-| Game | Picture | In the catalog | Where the picture is |
-| --- | --- | --- | --- |
-| Pokémon | the set symbol | `symbol: true` or `"png"` | TCGdex, loaded when the row is near the screen; the browser keeps it (their files are cached for a year) |
-| Magic | the set symbol as Scryfall draws it | `icon: "blb"` (the file's name; a set's tokens and promos name the main set's) | shipped: `public/data/mtg/set-icons/set-*.svg`, 340 files, 0.7 MB |
-| Yu-Gi-Oh! | the product (pack, box, tin) | `img: 1` on the set row | YGOPRODeck `images/sets/{CODE}.jpg`, fetched once per device and stored (`src/data/imageCache.ts`) |
+| Game | Picture | In the catalog | Files | Source |
+| --- | --- | --- | --- | --- |
+| Pokémon | the set symbol | `symbol: true` or `"png"` | `public/data/set-symbols/set-{id}.webp\|png`, 147 files, 0.9 MB | TCGdex `assets.tcgdex.net/en/{series}/{id}/symbol.*`, as served |
+| Magic | the set symbol as Scryfall draws it | `icon: "blb"` (the file's name; a set's tokens and promos name the main set's) | `public/data/mtg/set-icons/set-{icon}.svg`, 340 files, 0.7 MB | `svgs.scryfall.io/sets/{icon}.svg` |
+| Yu-Gi-Oh! | the product (pack, box, tin) | `img: 1` on the set row | `public/data/ygo/set-art/set-{CODE}.webp`, 565 files (one per set code), 2.5 MB | YGOPRODeck `images/sets/{CODE}.jpg`, made small: 132 px at most, WebP |
 
-`npm run set-icons` (`scripts/build-set-icons.mjs`) downloads the Magic files the catalog names from
-`svgs.scryfall.io`, about eight a second, keeps what is already on disk (`--no-cache` fetches all
-again) and removes files no set names; `--check` only verifies. Scryfall's `/sets` documentation
-asks for exactly this: "Hotlinking to this image isn't recommended... You should download it and use
-it locally". A file ships only when it is a plain drawing (no script, no event handler, nothing that
-points outside the file); the app paints it as a mask in the text colour. `npm run catalog:mtg` runs
-the download at its end, and a unit test (`src/data/set-pictures.test.tsx`) fails when a named file is
-missing. Sets whose icon at Scryfall is the blank stand-in (`default.svg`) get none. The files are named
-`set-<name>.svg` because Conflux's symbol is named `con`, and Windows cannot hold a file called `con.svg`.
+`npm run set-icons` (`scripts/build-set-icons.mjs`) downloads the files the catalogs name, keeps what is
+already on disk (`--no-cache` fetches all again), removes files no set names, and paces itself (eight
+downloads a second, four for YGOPRODeck); `-- --game pokemon|pokemon-logos|mtg|ygo` does one kind, `-- --check` only
+verifies. Each catalog build runs it for its game at its end, `--symbols-only` included, and a unit test
+(`src/data/set-pictures.test.tsx`) fails when a file is missing or one is left over.
+
+- Why copies: Scryfall's `/sets` documentation says "Hotlinking to this image isn't recommended... You
+  should download it and use it locally"; YGOPRODeck's guide says "Do not continually hotlink images
+  directly from this site. Please download and re-host the images yourself." TCGdex sets no terms for
+  its assets either way (checked 2026-12-18: its assets page only describes the addresses).
+- A Magic file ships only when it is a plain drawing (no script, no event handler, nothing that points
+  outside the file); the app paints it as a mask in the text colour. Sets whose icon at Scryfall is the
+  blank stand-in (`default.svg`) get none.
+- The Yu-Gi-Oh! pictures as downloaded (11 MB) stay in `scripts/.cache/ygo-set-art/`; the small copies
+  are made from them with sharp. A badge is 44 px wide, so 132 px covers a screen with three pixels to
+  the point.
+- Every file is named `set-…` because Conflux's Magic symbol is named `con`, and Windows cannot hold a
+  file called `con.svg` (git there cannot add it).
+- Pokémon set logos (the wide picture on a set's page, 64 px high) ship too: `public/data/set-logos/set-{id}.webp`,
+  143 files, 2.25 MB (`--game pokemon-logos`). They are TCGdex's `logo.webp` as served (3.0 MB, kept in
+  `scripts/.cache/set-logos/`), except the 50 taller than 192 px, which are made that tall.
 
 When Scrydex's site does not answer, a full build goes on with the expansion pages cached earlier, even
 when they are over a week old, and says so.

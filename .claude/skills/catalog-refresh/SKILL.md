@@ -38,7 +38,9 @@ All raw downloads land in `scripts/.cache/` (gitignored):
 
 With the cache present a run reuses every download, so it **cannot** pick up new sets or cards.
 The only network traffic of a cached Pokémon run is the logo/symbol `HEAD` probes per set (not
-cached; `npm run catalog -- --symbols-only` runs just these on the catalog on disk), plus, once the week-old answers have expired, the picture probes: a `HEAD` per blank card on
+cached; `npm run catalog -- --symbols-only` runs just these on the catalog on disk), the download of
+any set symbol or logo not yet in `public/data/set-symbols/` and `set-logos/` (every build ends with `npm run set-icons` for its
+game: commit the new files with the catalog), plus, once the week-old answers have expired, the picture probes: a `HEAD` per blank card on
 TCGdex and about fifty expansion pages on Scrydex (four requests a second). To refresh for real:
 
 ```bash

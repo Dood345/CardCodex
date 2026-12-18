@@ -441,9 +441,8 @@ export function SetRow({
 }
 
 /**
- * The small picture that stands for a set: its symbol (Pokémon, from TCGdex), its symbol as shipped with
- * the app (Magic), the picture of the product (Yu-Gi-Oh!, stored after the first view), and the set code
- * where there is none.
+ * The small picture that stands for a set, shipped with the app for all three games: its symbol (Pokémon,
+ * Magic) or the picture of the product (Yu-Gi-Oh!), and the set code where there is none.
  */
 export function SetBadge({ set, size = 44 }: { set: CatalogSet; size?: number }) {
   const text = set.abbr || set.id.slice(0, 4).toUpperCase();

@@ -184,4 +184,4 @@ log(`Wrote ${path.relative(ROOT, OUT)} (${(json.length / 1e6).toFixed(2)} MB, ${
 const manifest = writeDataManifest();
 log(`Wrote public/data/manifest.json (mtg/catalog.json v=${manifest.files['mtg/catalog.json'].hash})`);
 // The set symbols the sets name, shipped with the app (scripts/build-set-icons.mjs): new sets bring new files.
-await syncSetIcons({ log });
+await syncSetIcons({ games: ['mtg'], log });
