@@ -12,6 +12,7 @@ import { href } from '@/ui/router';
 import { MTG_DECK_RULES, MTG_RULE_SETS } from '../deck-rules';
 import type { Fact, GameProfile, QuickGroup } from '../types';
 import { ManaIcon, ManaWheelIcon } from './icons';
+import { mtgPrintingTell } from './look-alikes';
 import { createMtgMatcher } from './match';
 import { isListSet, LIST_MARK, listOriginal, listReprint, listTwin, mtgSetNote } from './the-list';
 
@@ -82,6 +83,9 @@ function facts(card: CatalogCard, set: CatalogSet, index: CatalogIndex): Fact[] 
   if (printing) out.push({ label: 'Printing', value: printing });
   const printings = (index.cardsByName.get(normalizeText(card.name)) ?? []).filter((c) => c.oid === card.oid).length || 1;
   out.push({ label: 'Printings', value: String(printings) });
+  // The early core sets print nothing that names them: say what to look at.
+  const tell = mtgPrintingTell(card);
+  if (tell) out.push({ label: 'Told apart by', value: <span data-printing-tell>{tell}.</span> });
   const list = listFact(card, set, index);
   if (list) out.push(list);
   return out;
@@ -128,6 +132,7 @@ export const mtg: GameProfile = {
   groupLabel: 'distinct cards',
   facts,
   setNote: mtgSetNote,
+  printingTell: mtgPrintingTell,
   scanTwin: listTwin,
   quickGroups,
   text: {
@@ -136,9 +141,9 @@ export const mtg: GameProfile = {
     searchEmptyHint: 'Try a shorter name, a set code like BLB, or a set code and collector number like LEA 161.',
     searchFindHint: 'Search by card name, type line, set, set code, collector number or artist.',
     scanIntro:
-      'Point the camera at one card. Magic scanning is basic for now: CardCodex reads the card name and the set code and collector number at the bottom-left, and asks which printing you have when the name alone cannot tell, or when the card was also reprinted on The List.',
-    scanHint: 'Hold one card inside the frame. The name at the top-left and the set code and number at the bottom-left must be sharp.',
-    scanPhotoHint: 'Fill the frame with one card, keep it flat and well lit, and make sure the name and the small set code and number at the bottom-left are sharp.',
+      'Point the camera at one card. Magic scanning is basic for now: CardCodex reads the card name and the set code and collector number at the bottom-left. Older cards print neither, so there it goes by the artist and the copyright line, and asks which printing you have when those cannot tell either, or when the card was also reprinted on The List.',
+    scanHint: 'Hold one card inside the frame. The name at the top-left and the small print at the bottom (set code and number, or the artist and copyright line on older cards) must be sharp.',
+    scanPhotoHint: 'Fill the frame with one card, keep it flat and well lit, and make sure the name and the small print at the bottom are sharp.',
     tourWelcome:
       'A binder for your Magic: The Gathering collection, printing by printing. This quick tour shows the four tabs; skip it any time and restart it from Settings, where you can also switch to Pokémon or Yu-Gi-Oh!.',
     tourBrowseTitle: 'Sets',
@@ -146,7 +151,7 @@ export const mtg: GameProfile = {
       'Your binders: every set by year with a completion bar. Inside a set, turn on Quick add and each tap on a card adds one copy.',
     tourSearch:
       'Find any printing by name, type line, set, set code, collector number like LEA 161, or artist. Filters narrow by owned, card type, color, rarity and year.',
-    tourScan: 'Point the camera at a card: the name, set code and collector number identify it. Magic scanning is basic for now.',
+    tourScan: 'Point the camera at a card: the name, set code and collector number identify it, and you pick the printing where an older card prints neither. Magic scanning is basic for now.',
     credits:
       'Built from Scryfall bulk data. Card images from Scryfall; card images and data © Wizards of the Coast. CardCodex is not produced by or endorsed by Scryfall.',
     disclaimer:

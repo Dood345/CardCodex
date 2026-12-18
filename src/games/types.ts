@@ -100,6 +100,11 @@ export interface GameProfile {
   facts(card: CatalogCard, set: CatalogSet, index: CatalogIndex): Fact[];
   /** A note on a set that needs explaining, shown in the Sets list and on the set page. */
   setNote?(set: CatalogSet): SetNote | undefined;
+  /**
+   * How this printing is told by eye from other printings of the card that print the same picture and text,
+   * in a few words under its name in the scan lists (Magic's early core sets: "White border, pale colours…").
+   */
+  printingTell?(card: CatalogCard, set: CatalogSet): string | undefined;
   /** The printing a scan of this card could as well be, when there is one (Magic: a card and its reprint on The List). */
   scanTwin?(card: CatalogCard, index: CatalogIndex): ScanTwin | undefined;
   /** Browse groups matching a search query (shown above card results). */

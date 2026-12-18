@@ -1664,6 +1664,20 @@ textarea:focus {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* How a printing is told from its look-alikes (PrintingTell): never cut short, it is what the user is comparing. */
+.scan-candidate .cand-sub.cand-tell,
+.cand-runner .cand-sub.cand-tell {
+  white-space: normal;
+  overflow: visible;
+  line-height: 1.3;
+  color: var(--fg);
+  opacity: 0.8;
+}
+.cand-all {
+  align-self: flex-start;
+  font-size: 13px;
+  padding: 4px 0;
+}
 /* "Set name · number": the set name gives way on a long line, the number stays whole (PrintingLine). */
 .cand-printing {
   display: flex;

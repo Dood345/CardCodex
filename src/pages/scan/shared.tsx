@@ -9,10 +9,12 @@ import { db } from '@/data/db';
 import { searchCards } from '@/data/search';
 import { cardImageUrl, type CatalogCard, type CatalogSet } from '@/data/types';
 import { getRecognizer, type CoverTransform, type ScanAlternative, type TextRecognizer } from '@/scanner';
+import { useGame } from '@/app/context';
 import type { Settings } from '@/app/settings';
 import type { IconProps } from '@/games/types';
 import { Sheet } from '@/ui/components';
 import { PlusIcon } from '@/ui/icons';
+import { filterPrintings, printingsOfCard } from './printings';
 
 /**
  * "Set name · number" under a card's name in the scan lists. On a line that is too long the set name
@@ -33,6 +35,24 @@ export function PrintingLine({ card, set, after = '', inline = false, className 
   );
 }
 
+/**
+ * How a printing is told by eye from the printings that look like it, where the game has something
+ * to say (`GameProfile.printingTell`; Magic's early core sets). It wraps instead of being cut short:
+ * between two printings that read alike it is the line that answers the question.
+ */
+export function PrintingTell({ card, set, inline = false }: { card: CatalogCard; set: CatalogSet; inline?: boolean }) {
+  const tell = useGame().printingTell?.(card, set);
+  if (!tell) return null;
+  const Tag = inline ? 'span' : 'div';
+  return (
+    <Tag className="cand-sub cand-tell" data-printing-tell>
+      {tell}
+    </Tag>
+  );
+}
+
+/** Printings listed in the sheet before a filter is typed: a basic land has hundreds. */
+const PRINTINGS_SHOWN = 40;
 
 /**
  * The English OCR model ships with the app (public/tessdata/eng.traineddata.gz,
@@ -208,6 +228,7 @@ export function CandidateRow({
       <div className="cand-body" onClick={onCorrect} role="button" tabIndex={0}>
         <div className="cand-name">{card.name}</div>
         <PrintingLine card={card} set={set} after={owned ? ` · own ${owned}` : ''} />
+        <PrintingTell card={card} set={set} />
         <div className="cand-sub">
           {Math.round(score * 100)}%{scoreLabel ? ` ${scoreLabel}` : ''} · {evidence.join(', ') || 'tap to choose'}
         </div>
@@ -223,8 +244,12 @@ export function CandidateRow({
 }
 
 /**
- * "Which card is it?" sheet: the ranked guesses (best first) plus a manual
- * search for anything else. With no options it is a plain card picker.
+ * "Which card is it?" sheet: the ranked guesses (best first), then every other
+ * printing of the first guess's card (a scan knows the card far more often
+ * than the printing, and the guesses hold a dozen at most), plus a manual
+ * search for anything else. What is typed narrows the printings by set, code,
+ * number or year before it searches the catalog. With no options it is a
+ * plain card picker.
  */
 export function CorrectionSheet({
   open,
@@ -254,7 +279,23 @@ export function CorrectionSheet({
 }) {
   const [query, setQuery] = useState('');
   useEffect(() => setQuery(''), [open]);
-  const manual = useMemo(() => (query.trim() ? searchCards(index, query, {}, undefined, 20).cards : []), [index, query]);
+  const lead = options[0]?.card;
+  // The first guess's other printings, less the ones already among the guesses. The page rebuilds `options` on every render, so the memo goes by their ids.
+  const guessedIds = options.map((o) => o.card.id).join('|');
+  const others = useMemo(() => {
+    const ids = guessedIds ? guessedIds.split('|') : [];
+    const first = ids.length ? index.cardsById.get(ids[0]) : undefined;
+    if (!first) return [];
+    const guessed = new Set(ids);
+    return printingsOfCard(first, index).filter((c) => !guessed.has(c.id));
+  }, [index, guessedIds]);
+  const narrowed = useMemo(() => filterPrintings(others, index, query), [others, index, query]);
+  const printings = narrowed.slice(0, PRINTINGS_SHOWN);
+  const manual = useMemo(() => {
+    if (!query.trim()) return [];
+    const listed = new Set(narrowed.map((c) => c.id));
+    return searchCards(index, query, {}, undefined, 20).cards.filter((c) => !listed.has(c.id));
+  }, [index, query, narrowed]);
   if (!open) return null;
   const option = (o: ScanAlternative, i: number) => (
     <button
@@ -267,11 +308,27 @@ export function CorrectionSheet({
       <div className="cand-body">
         <div className="cand-name">{o.card.name}</div>
         <PrintingLine card={o.card} set={o.set} />
+        <PrintingTell card={o.card} set={o.set} />
         {o.evidence.length > 0 && <div className="cand-sub">{o.evidence.join(', ')}</div>}
       </div>
       <span className="cand-score">{i === 0 && o.card.id === current ? 'current' : `${Math.round(o.score * 100)}%`}</span>
     </button>
   );
+  /** A card that is not one of the guesses: another printing, or a search result. */
+  const row = (c: CatalogCard) => {
+    const set = index.setsById.get(c.set);
+    if (!set) return null;
+    return (
+      <button key={c.id} type="button" className="scan-candidate" data-printing={c.id} onClick={() => onPick(c, set)}>
+        <img src={cardImageUrl(c, set.series, 'low')} alt="" loading="lazy" />
+        <div className="cand-body">
+          <div className="cand-name">{c.name}</div>
+          <PrintingLine card={c} set={set} />
+          <PrintingTell card={c} set={set} />
+        </div>
+      </button>
+    );
+  };
   return (
     <Sheet open onClose={onClose} title={title ?? (options.length ? 'Which card is it?' : 'Pick a card')}>
       {(thumb || options.length > 0) && (
@@ -283,27 +340,31 @@ export function CorrectionSheet({
       <input
         className="search-input"
         type="search"
-        placeholder={options.length ? 'Not listed? Search any card…' : 'Search by name, set code or number…'}
+        placeholder={others.length ? 'Narrow by set, code, number or year, or search any card…' : options.length ? 'Not listed? Search any card…' : 'Search by name, set code or number…'}
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         autoComplete="off"
         autoFocus={options.length === 0}
       />
+      {lead && printings.length > 0 && (
+        <div className="scan-candidates" data-all-printings>
+          <div className="scan-section-label">
+            {query.trim()
+              ? `${narrowed.length} of the ${others.length} other printings of ${lead.name}`
+              : `${options.length > 1 ? 'The other' : 'All'} ${others.length} printing${others.length === 1 ? '' : 's'} of ${lead.name}`}
+          </div>
+          {printings.map(row)}
+          {narrowed.length > printings.length && (
+            <div className="cand-ask">
+              {narrowed.length - printings.length} more: type a set name, set code, number or year above to narrow them down.
+            </div>
+          )}
+        </div>
+      )}
       {manual.length > 0 && (
         <div className="scan-candidates">
-          {manual.map((c) => {
-            const set = index.setsById.get(c.set);
-            if (!set) return null;
-            return (
-              <button key={c.id} type="button" className="scan-candidate" onClick={() => onPick(c, set)}>
-                <img src={cardImageUrl(c, set.series, 'low')} alt="" />
-                <div className="cand-body">
-                  <div className="cand-name">{c.name}</div>
-                  <PrintingLine card={c} set={set} />
-                </div>
-              </button>
-            );
-          })}
+          {lead && others.length > 0 && <div className="scan-section-label">Other cards</div>}
+          {manual.map(row)}
         </div>
       )}
       <div className="sheet-actions">

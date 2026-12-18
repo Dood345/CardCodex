@@ -55,6 +55,7 @@ import {
   CandidateRow,
   CorrectionSheet,
   PrintingLine,
+  PrintingTell,
   ScanArt,
   containTransform,
   useViewSize,
@@ -62,6 +63,7 @@ import {
   recognizerFor,
   recordScan,
 } from './scan/shared';
+import { printingsOfCard } from './scan/printings';
 
 const STILL_MAX_WIDTH = 1600;
 /** Smaller stills (saved images, screenshots) are upscaled to STILL_MAX_WIDTH; see fileToCanvas. */
@@ -672,6 +674,12 @@ export default function ScanPage() {
               const twinSet = twin && index.setsById.get(twin.card.set);
               const others = r.alternatives.filter((a) => a.card.id !== twin?.card.id);
               const runners = still ? others.slice(0, STILL_RUNNER_UPS) : others.filter((a) => a.score >= RUNNER_UP_MIN).slice(0, RUNNER_UPS);
+              // The card is known far more often than the printing: say when the choice is the user's, and how many there are to choose from.
+              const printings = printingsOfCard(r.card, index);
+              const printingIds = new Set(printings.map((c) => c.id));
+              const shown = new Set([r.card.id, ...(twin ? [twin.card.id] : []), ...runners.map((a) => a.card.id)]);
+              const unlisted = printings.filter((c) => !shown.has(c.id)).length;
+              const askPrinting = !!still && !r.confident && runners.length > 0 && runners.every((a) => printingIds.has(a.card.id));
               return (
                 <div key={r.key} className="scan-track">
                   <CandidateRow
@@ -701,12 +709,18 @@ export default function ScanPage() {
                   )}
                   {runners.length > 0 && (
                     <div className="cand-runners" aria-label="Other likely cards">
+                      {askPrinting && (
+                        <div className="cand-ask" data-ask-printing>
+                          The scan could not tell which printing this is. If it is not the one above, pick yours:
+                        </div>
+                      )}
                       {runners.map((a) => (
                         <button key={a.card.id} type="button" className="cand-runner" onClick={() => void addCard(a.card, a.set, r.key)}>
                           <img src={cardImageUrl(a.card, a.set.series, 'low')} alt="" />
                           <span className="cand-runner-text">
                             <span className="cand-name">{a.card.name}</span>
                             <PrintingLine card={a.card} set={a.set} inline />
+                            <PrintingTell card={a.card} set={a.set} inline />
                           </span>
                           <span className="cand-score">{Math.round(a.score * 100)}%</span>
                           <span className="chip-add small">
@@ -714,6 +728,13 @@ export default function ScanPage() {
                           </span>
                         </button>
                       ))}
+                    </div>
+                  )}
+                  {unlisted > 0 && (
+                    <div className="cand-runners">
+                      <button type="button" className="link-btn cand-all" data-all-printings-open onClick={() => setCorrecting(r)}>
+                        All {printings.length} printings of {r.card.name}
+                      </button>
                     </div>
                   )}
                 </div>
