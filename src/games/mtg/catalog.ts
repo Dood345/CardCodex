@@ -22,6 +22,8 @@ export interface MtgSetRow {
   date: string;
   /** Printings of the set in the catalog. */
   total: number;
+  /** Name of the set's symbol file (`CatalogSet.icon`). */
+  icon?: string;
 }
 
 export interface MtgCardRow {
@@ -152,6 +154,7 @@ export function expandMtgCatalog(file: MtgCatalogFile): Catalog {
       official: 0,
       total: s.total,
       abbr: s.id.toUpperCase(),
+      ...(s.icon ? { icon: s.icon } : {}),
     };
   });
 

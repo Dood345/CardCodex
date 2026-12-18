@@ -48,6 +48,21 @@ export interface ScryfallSet {
   released_at?: string;
   set_type: string;
   digital?: boolean;
+  /** "https://svgs.scryfall.io/sets/blb.svg?1796014800": the set's symbol, shared by its tokens and promos. */
+  icon_svg_uri?: string;
+}
+
+/** The icon Scryfall gives a set it has no symbol for. */
+const NO_ICON = 'default';
+
+/**
+ * The name of a set's symbol file ("blb", "star"), from the address of Scryfall's drawing of it; undefined
+ * for a set without one. Scryfall asks that the drawings be downloaded and shipped, not linked to
+ * (scripts/build-set-icons.mjs does that), so only the name is kept.
+ */
+export function setIconName(set: Pick<ScryfallSet, 'icon_svg_uri'> | undefined): string | undefined {
+  const name = /\/sets\/([a-z0-9_-]+)\.svg(?:\?|$)/.exec(set?.icon_svg_uri ?? '')?.[1];
+  return name && name !== NO_ICON ? name : undefined;
 }
 
 /**
@@ -234,7 +249,8 @@ export function buildMtgCatalog(cards: Iterable<ScryfallCard>, sets: ScryfallSet
     .map((id) => {
       const s = setInfo.get(id);
       const syn = synthesized.get(id);
-      return { id, name: s?.name ?? syn?.name ?? id.toUpperCase(), date: s?.released_at ?? syn?.date ?? '', total: countBySet.get(id) ?? 0 };
+      const icon = setIconName(s);
+      return { id, name: s?.name ?? syn?.name ?? id.toUpperCase(), date: s?.released_at ?? syn?.date ?? '', total: countBySet.get(id) ?? 0, ...(icon ? { icon } : {}) };
     })
     .sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || a.id.localeCompare(b.id));
   const setIndex = new Map(setRows.map((s, i) => [s.id, i]));

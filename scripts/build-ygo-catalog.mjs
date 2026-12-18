@@ -78,19 +78,22 @@ const setsSorted = [...setsRaw].sort(
 const sets = [];
 const setByName = new Map();
 const usedIds = new Set();
-function addSet(name, code, date, total) {
+/** Where YGOPRODeck keeps a product's picture: only a picture at this address, named by the set code, is flagged. */
+const SET_IMAGES = 'https://images.ygoprodeck.com/images/sets/';
+function addSet(name, code, date, total, image) {
   const base = String(code || name).toLowerCase().replace(/[^a-z0-9]+/g, '') || 'set';
   let id = base;
   for (let n = 2; usedIds.has(id); n++) id = `${base}-${n}`;
   usedIds.add(id);
   const set = { id, name, code: String(code || '').toUpperCase(), date: date || '', total: total || 0 };
+  if (image && set.code && image === `${SET_IMAGES}${set.code}.jpg`) set.img = 1;
   sets.push(set);
   setByName.set(name, set);
   return set;
 }
 for (const s of setsSorted) {
   if (setByName.has(s.set_name)) continue;
-  addSet(s.set_name, s.set_code, s.tcg_date, s.num_of_cards);
+  addSet(s.set_name, s.set_code, s.tcg_date, s.num_of_cards, s.set_image);
 }
 
 // ---------- cards + printings ----------

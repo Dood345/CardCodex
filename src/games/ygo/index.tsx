@@ -161,7 +161,7 @@ export const ygo: GameProfile = {
     tourScan:
       'Point the camera at cards: the set code under the artwork and the passcode at the bottom-left identify the exact printing. Binder page mode reads a whole page at once.',
     credits:
-      'Built from the YGOPRODeck API. Card images © Konami Digital Entertainment, served by YGOPRODeck and stored on this device after the first view, as their terms ask.',
+      'Built from the YGOPRODeck API. Card and product images © Konami Digital Entertainment, served by YGOPRODeck and stored on this device after the first view, as their terms ask.',
     disclaimer: 'Not affiliated with Konami, Shueisha or 4K Media.',
   },
   deckRules: YGO_DECK_RULES,
