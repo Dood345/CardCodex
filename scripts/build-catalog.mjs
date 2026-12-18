@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds public/data/catalog.json and public/data/species.json.
-// Node built-ins only. Usage: node scripts/build-catalog.mjs [--no-cache] [--foil-only]
+// Node built-ins only. Usage: node scripts/build-catalog.mjs [--no-cache] [--foil-only] [--symbols-only]
 // --foil-only sets the finish flags (`foil`) on the catalog already on disk and changes nothing else.
+// --symbols-only looks the set symbols up again and sets those flags on the catalog on disk, nothing else.
 // Downloads are cached in scripts/.cache (or $CARDCODEX_CACHE_DIR, as for the hash build).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -331,6 +332,71 @@ async function foilOnly() {
   log('catalog.json version:', manifest.files['catalog.json'].hash);
 }
 
+/** The fields a set has before `logo` and `symbol`, in the order the build writes them. */
+const SET_FIELDS = ['id', 'name', 'series', 'seriesName', 'releaseDate', 'official', 'total', 'abbr'];
+
+/**
+ * Sets `logo` and `symbol` on each set from what assets.tcgdex.net really serves (a HEAD per file).
+ * The API's `symbol` field points at assets.tcgdex.net/univ/..., but the app shows the /en/ files
+ * (src/data/types.ts), and what is there does not follow the API field for field. So every set is asked
+ * for `symbol.webp` and, failing that, `symbol.png` (25 sets had only the PNG in December 2026: Vivid
+ * Voltage, Lost Origin, XY, Jungle...), which the catalog marks as `symbol: 'png'`. A logo is only
+ * looked for where the flag is already set.
+ */
+async function checkSetAssets(sets) {
+  log('Checking asset URLs for all sets...');
+  const probe = async (u) => {
+    try {
+      return (await fetch(u, { method: 'HEAD' })).ok;
+    } catch {
+      return false;
+    }
+  };
+  const counts = { logo: 0, logoGone: 0, webp: 0, png: 0, none: 0 };
+  await pool(sets, 8, async (s) => {
+    const base = `https://assets.tcgdex.net/en/${s.series}/${s.id}`;
+    if (s.logo) {
+      if (await probe(`${base}/logo.webp`)) counts.logo++;
+      else {
+        counts.logoGone++;
+        delete s.logo;
+      }
+    }
+    delete s.symbol;
+    if (await probe(`${base}/symbol.webp`)) {
+      s.symbol = true;
+      counts.webp++;
+    } else if (await probe(`${base}/symbol.png`)) {
+      s.symbol = 'png';
+      counts.png++;
+    } else counts.none++;
+  });
+  log(`  logos: ${counts.logo} (${counts.logoGone} advertised but missing); symbols: ${counts.webp} WebP, ${counts.png} PNG only, ${counts.none} sets without`);
+  return counts;
+}
+
+/**
+ * --symbols-only: look the set symbols up again and set the flags on the catalog on disk. No set or card
+ * is added, dropped or changed otherwise, and the catalog keeps its date.
+ */
+async function symbolsOnly() {
+  const file = path.join(OUT, 'catalog.json');
+  const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
+  await checkSetAssets(catalog.sets);
+  // Field order as a full build writes it: the set's own fields, then logo, then symbol.
+  catalog.sets = catalog.sets.map((s) => {
+    const out = {};
+    for (const k of SET_FIELDS) if (k in s) out[k] = s[k];
+    for (const [k, v] of Object.entries(s)) if (!(k in out) && k !== 'logo' && k !== 'symbol') out[k] = v;
+    if (s.logo) out.logo = true;
+    if (s.symbol) out.symbol = s.symbol;
+    return out;
+  });
+  fs.writeFileSync(file, JSON.stringify(catalog));
+  const manifest = writeDataManifest(OUT);
+  log('catalog.json version:', manifest.files['catalog.json'].hash);
+}
+
 async function buildSets() {
   log('Sets (TCGdex REST)...');
   const list = JSON.parse(
@@ -358,6 +424,7 @@ function localeCompareNum(a, b) {
 
 async function main() {
   if (process.argv.includes('--foil-only')) return foilOnly();
+  if (process.argv.includes('--symbols-only')) return symbolsOnly();
   const builtAt = new Date().toISOString();
   const species = await buildSpecies();
   const dexByName = new Map(species.map((s) => [s.name, s.id]));
@@ -506,39 +573,7 @@ async function main() {
   for (const c of cards) catCounts[c.cat] = (catCounts[c.cat] || 0) + 1;
   const pokeNoDex = cards.filter((c) => c.cat === 'Pokemon' && !c.dex);
 
-  // Logo/symbol URL check (HEAD every logo/symbol .webp; flags are cleared when the URL 404s).
-  // The API's `symbol` field points at assets.tcgdex.net/univ/..., but only the
-  // /en/ path serves the .webp (the app uses /en/, src/data/types.ts), so that
-  // is the one probed.
-  log('Checking asset URLs for all sets...');
-  const probe = async (u) => {
-    try {
-      return (await fetch(u, { method: 'HEAD' })).ok;
-    } catch {
-      return false;
-    }
-  };
-  const extResults = { logoEnWebp: [0, 0], symbolEnWebp: [0, 0] };
-  const failures = [];
-  await pool(sets, 8, async (s) => {
-    if (s.logo) {
-      const ok = await probe(`https://assets.tcgdex.net/en/${s.series}/${s.id}/logo.webp`);
-      extResults.logoEnWebp[ok ? 0 : 1]++;
-      if (!ok) {
-        failures.push('logo ' + s.id);
-        delete s.logo;
-      }
-    }
-    if (s.symbol) {
-      const ok = await probe(`https://assets.tcgdex.net/en/${s.series}/${s.id}/symbol.webp`);
-      extResults.symbolEnWebp[ok ? 0 : 1]++;
-      if (!ok) {
-        failures.push('symbol(en) ' + s.id);
-        delete s.symbol;
-      }
-    }
-  });
-  log('asset flags cleared (API advertised but 404):', failures.length);
+  const assetCounts = await checkSetAssets(sets);
 
   // Write
   const catalog = { version: 1, builtAt, sets, cards };
@@ -571,7 +606,7 @@ async function main() {
     assert(pk.length === 0 || pk.some((c) => c.dex), `set ${s.id} (${s.name}) has ${pk.length} Pokémon cards and none with a dex id`);
   }
   log('species:', species.length);
-  log('asset probes [ok, fail]:', JSON.stringify(extResults));
+  log('asset probes:', JSON.stringify(assetCounts));
   const sz = (n, s) => `${n}: ${Buffer.byteLength(s)} bytes raw, ${zlib.gzipSync(s).length} gzip`;
   log(sz('catalog.json', catStr));
   log(sz('species.json', spStr));

@@ -54,8 +54,16 @@ export interface CatalogSet {
   abbr: string;
   /** True when TCGdex hosts a logo at `${ASSETS}/${series}/${id}/logo.webp`. */
   logo?: boolean;
-  /** True when TCGdex hosts a symbol at `${ASSETS}/${series}/${id}/symbol.webp`. */
-  symbol?: boolean;
+  /** Pokémon: TCGdex hosts a symbol at `${ASSETS}/${series}/${id}/symbol.webp` (true), or only as `symbol.png` ('png'). */
+  symbol?: boolean | 'png';
+  /**
+   * Magic: the set's symbol as Scryfall draws it, a file shipped with the app at
+   * `data/mtg/set-icons/set-${icon}.svg` (scripts/build-set-icons.mjs). Many sets share one: the promo star, a
+   * main set's symbol on its tokens and promos. Absent where Scryfall has only its blank stand-in.
+   */
+  icon?: string;
+  /** Yu-Gi-Oh!: YGOPRODeck has a picture of the product (the pack, box or tin) at `images/sets/${abbr}.jpg`. */
+  art?: boolean;
 }
 
 export interface CatalogCard {
@@ -256,5 +264,23 @@ export function setLogoUrl(set: CatalogSet): string | undefined {
 }
 
 export function setSymbolUrl(set: CatalogSet): string | undefined {
-  return set.symbol ? `${TCGDEX_ASSETS}/${set.series}/${set.id}/symbol.webp` : undefined;
+  return set.symbol ? `${TCGDEX_ASSETS}/${set.series}/${set.id}/symbol.${set.symbol === 'png' ? 'png' : 'webp'}` : undefined;
+}
+
+/** The set symbol file shipped with the app (Magic), relative to the app's base. "set-" keeps Conflux's "con" from being a file Windows cannot hold. */
+export function setIconUrl(set: CatalogSet): string | undefined {
+  return set.icon ? `${import.meta.env.BASE_URL.replace(/\/$/, '')}/data/mtg/set-icons/set-${set.icon}.svg` : undefined;
+}
+
+/**
+ * The picture of a Yu-Gi-Oh! product at YGOPRODeck (or the mirror set in Settings). Like their card pictures
+ * it is fetched once per device and stored (src/data/imageCache.ts): their guide forbids hotlinking.
+ */
+export function setArtUrl(set: CatalogSet): string | undefined {
+  return set.art && set.abbr ? `${ygoImageBase}/sets/${set.abbr}.jpg` : undefined;
+}
+
+/** The small picture that stands for a set in lists: its symbol (Pokémon) or its product picture (Yu-Gi-Oh!). Magic's is `setIconUrl`. */
+export function setBadgeUrl(set: CatalogSet): string | undefined {
+  return setSymbolUrl(set) ?? setArtUrl(set);
 }

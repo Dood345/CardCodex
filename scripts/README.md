@@ -9,7 +9,9 @@ Builds the offline catalog shipped with the app:
 
 Sources: TCGdex GraphQL (bulk cards) and REST (set details), PokeAPI CSV dumps on GitHub (species, names, types).
 The `tcgp` series (Pokemon TCG Pocket) and sets with zero cards are excluded.
-Set `logo`/`symbol` flags are only true when the `.webp` URL under `https://assets.tcgdex.net/en/{series}/{set}/` was verified with HEAD.
+Set `logo`/`symbol` flags are only set when the file under `https://assets.tcgdex.net/en/{series}/{set}/` was verified with HEAD:
+`logo.webp` where the API names a logo; `symbol.webp` for every set, whatever the API says (`symbol: true`), and failing that
+`symbol.png` (`symbol: "png"`, 23 sets in December 2026: Vivid Voltage, Lost Origin, XY, Jungle...). 147 of 202 sets have a symbol.
 
 A card's picture (`img`) is settled in three steps: the TCGdex feed's `image` field; for the cards it leaves
 blank, a HEAD of the file on TCGdex's CDN at the card's own path and under the parent set's (answers kept
@@ -130,6 +132,29 @@ and no normal one, 2 when it has both a normal and a holo one). No set, card or 
 again and `builtAt` stays, so the flags can be refreshed without the rest of a rebuild (new pictures move
 the picture hashes and the deck benchmark). A full build sets the same flags. The app shows the cards
 flagged 1 as shiny (`src/games/foil.ts`).
+
+`npm run catalog -- --symbols-only` does the same for the sets' `logo` and `symbol` flags: one or two
+HEAD requests per set, nothing else looked up, `builtAt` kept.
+
+## Set pictures
+
+What stands beside a set in the Sets list (`SetBadge` in `src/ui/components.tsx`) differs by game:
+
+| Game | Picture | In the catalog | Where the picture is |
+| --- | --- | --- | --- |
+| Pokémon | the set symbol | `symbol: true` or `"png"` | TCGdex, loaded when the row is near the screen; the browser keeps it (their files are cached for a year) |
+| Magic | the set symbol as Scryfall draws it | `icon: "blb"` (the file's name; a set's tokens and promos name the main set's) | shipped: `public/data/mtg/set-icons/set-*.svg`, 340 files, 0.7 MB |
+| Yu-Gi-Oh! | the product (pack, box, tin) | `img: 1` on the set row | YGOPRODeck `images/sets/{CODE}.jpg`, fetched once per device and stored (`src/data/imageCache.ts`) |
+
+`npm run set-icons` (`scripts/build-set-icons.mjs`) downloads the Magic files the catalog names from
+`svgs.scryfall.io`, about eight a second, keeps what is already on disk (`--no-cache` fetches all
+again) and removes files no set names; `--check` only verifies. Scryfall's `/sets` documentation
+asks for exactly this: "Hotlinking to this image isn't recommended... You should download it and use
+it locally". A file ships only when it is a plain drawing (no script, no event handler, nothing that
+points outside the file); the app paints it as a mask in the text colour. `npm run catalog:mtg` runs
+the download at its end, and a unit test (`src/data/set-pictures.test.tsx`) fails when a named file is
+missing. Sets whose icon at Scryfall is the blank stand-in (`default.svg`) get none. The files are named
+`set-<name>.svg` because Conflux's symbol is named `con`, and Windows cannot hold a file called `con.svg`.
 
 When Scrydex's site does not answer, a full build goes on with the expansion pages cached earlier, even
 when they are over a week old, and says so.

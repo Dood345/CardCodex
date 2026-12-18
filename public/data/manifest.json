@@ -2,8 +2,8 @@
   "version": 1,
   "files": {
     "catalog.json": {
-      "hash": "716d63c74ead",
-      "bytes": 3490930,
+      "hash": "9015ed73d6d6",
+      "bytes": 3491317,
       "builtAt": "2026-11-13T00:11:43.473Z"
     },
     "species.json": {
@@ -22,13 +22,13 @@
       "builtAt": "2026-11-09T22:34:54.868Z"
     },
     "ygo/catalog.json": {
-      "hash": "68ec865fe080",
-      "bytes": 3632363,
+      "hash": "33d13bb06323",
+      "bytes": 3639643,
       "builtAt": "2026-11-08T16:20:14.667Z"
     },
     "mtg/catalog.json": {
-      "hash": "bf9619efc889",
-      "bytes": 12858912,
+      "hash": "3a415252a816",
+      "bytes": 12871761,
       "builtAt": "2026-12-05T02:53:47.439Z"
     },
     "mtg/text.json": {

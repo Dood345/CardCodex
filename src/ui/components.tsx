@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useCatalogMaybe } from '@/app/context';
 import { useBackHandler } from './back';
 import type { CatalogCard, CatalogSet, Species } from '@/data/types';
-import { cardImageUrl, speciesSpriteUrl } from '@/data/types';
+import { cardImageUrl, setBadgeUrl, setIconUrl, speciesSpriteUrl } from '@/data/types';
 import type { CatalogIndex } from '@/data/catalog';
 import { formatCardNumber } from '@/data/catalog';
 import type { CollectionEntry } from '@/data/db';
@@ -162,15 +162,15 @@ function useNearViewport(el: HTMLElement | null, eager: boolean | undefined, mar
   const [near, setNear] = useState(!!eager || typeof IntersectionObserver === 'undefined');
   useEffect(() => {
     if (near || !el) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setNear(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: margin },
-    );
+    // The lists scroll inside `.main`, which clips what `rootMargin` would reach; `scrollMargin` (Chrome 120)
+    // is the margin that counts there. A browser without it sees the tile when it comes on screen.
+    const options: IntersectionObserverInit & { scrollMargin?: string } = { rootMargin: margin, scrollMargin: margin };
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) {
+        setNear(true);
+        io.disconnect();
+      }
+    }, options);
     io.observe(el);
     return () => io.disconnect();
   }, [el, near, margin]);
@@ -220,7 +220,9 @@ export function Img({
           src={effective}
           alt={alt}
           className={`${className ?? ''}${state === 'loading' ? ' img-hidden' : ''}`}
-          loading={eager ? 'eager' : 'lazy'}
+          // The browser's own lazy loading goes by where the hidden image sits, which is only right inside a
+          // positioned box; the skeleton is always in its place, so once it is near the image is asked for.
+          loading={eager || near ? 'eager' : 'lazy'}
           decoding="async"
           onLoad={() => setState('ok')}
           onError={() => {
@@ -438,14 +440,35 @@ export function SetRow({
   );
 }
 
+/**
+ * The small picture that stands for a set: its symbol (Pokémon, from TCGdex), its symbol as shipped with
+ * the app (Magic), the picture of the product (Yu-Gi-Oh!, stored after the first view), and the set code
+ * where there is none.
+ */
 export function SetBadge({ set, size = 44 }: { set: CatalogSet; size?: number }) {
-  const symbol = set.symbol ? `https://assets.tcgdex.net/en/${set.series}/${set.id}/symbol.webp` : undefined;
   const text = set.abbr || set.id.slice(0, 4).toUpperCase();
+  const icon = setIconUrl(set);
   return (
     <div className="set-badge" style={{ width: size, height: size }}>
-      <Img src={symbol} alt={set.name} className="set-symbol" fallback={<span className={text.length > 3 ? 'long' : ''}>{text}</span>} />
+      {icon ? (
+        <SetIcon url={icon} name={set.name} />
+      ) : (
+        <Img src={setBadgeUrl(set)} alt={set.name} className="set-symbol" fallback={<span className={text.length > 3 ? 'long' : ''}>{text}</span>} />
+      )}
     </div>
   );
+}
+
+/**
+ * A set symbol drawn in the colour of the text: the file is black shapes, used as a mask so that it reads
+ * on every theme. The file is only asked for once the badge is near the screen (a thousand Magic sets
+ * share 340 files, and a collapsed year asks for none).
+ */
+function SetIcon({ url, name }: { url: string; name: string }) {
+  const [el, setEl] = useState<HTMLElement | null>(null);
+  const near = useNearViewport(el, false);
+  const mask = `url("${url}")`;
+  return <span ref={setEl} className="set-icon" role="img" aria-label={name} data-set-icon={near ? url : undefined} style={near ? { backgroundColor: 'currentColor', WebkitMaskImage: mask, maskImage: mask } : undefined} />;
 }
 
 /* ---------- sheets / dialogs ---------- */

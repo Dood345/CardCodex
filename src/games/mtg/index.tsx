@@ -153,7 +153,7 @@ export const mtg: GameProfile = {
       'Find any printing by name, type line, set, set code, collector number like LEA 161, or artist. Filters narrow by owned, card type, color, rarity and year.',
     tourScan: 'Point the camera at a card: the name, set code and collector number identify it, and you pick the printing where an older card prints neither. Magic scanning is basic for now.',
     credits:
-      'Built from Scryfall bulk data. Card images from Scryfall; card images and data © Wizards of the Coast. CardCodex is not produced by or endorsed by Scryfall.',
+      'Built from Scryfall bulk data. Card images and set symbol drawings from Scryfall; card images, set symbols and data © Wizards of the Coast. CardCodex is not produced by or endorsed by Scryfall.',
     disclaimer:
       'CardCodex is unofficial Fan Content permitted under the Fan Content Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the Coast. ©Wizards of the Coast LLC.',
   },

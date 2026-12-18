@@ -20,7 +20,9 @@
 // Oracle card (`x` names what a card is when it is not a deck card), `printings`
 // one row per set + collector number (with marks for an oversized, pictureless
 // or commemorative printing and the language of one that is not English),
-// `artists` the artist names the printings point at. Card images are not downloaded: the app
+// `artists` the artist names the printings point at. A set carries the name of its symbol
+// file (`icon`); the files themselves are fetched at the end by scripts/build-set-icons.mjs.
+// Card images are not downloaded: the app
 // shows Scryfall's image URLs (src/data/types.ts). Oracle text is left out to
 // keep the file small; the card image carries it.
 import fs from 'node:fs';
@@ -31,6 +33,7 @@ import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { buildMtgCatalog } from '../src/games/mtg/scryfall.ts';
+import { syncSetIcons } from './build-set-icons.mjs';
 import { writeDataManifest } from './data-manifest.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -180,3 +183,5 @@ log(`Wrote ${path.relative(ROOT, OUT)} (${(json.length / 1e6).toFixed(2)} MB, ${
 // Versions for the web app's cache busting (see scripts/data-manifest.mjs).
 const manifest = writeDataManifest();
 log(`Wrote public/data/manifest.json (mtg/catalog.json v=${manifest.files['mtg/catalog.json'].hash})`);
+// The set symbols the sets name, shipped with the app (scripts/build-set-icons.mjs): new sets bring new files.
+await syncSetIcons({ log });

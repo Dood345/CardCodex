@@ -19,6 +19,8 @@ export interface YgoSetRow {
   /** TCG release date "YYYY-MM-DD" or "". */
   date: string;
   total: number;
+  /** 1 when YGOPRODeck has a picture of the product, named by `code` (`CatalogSet.art`). */
+  img?: 1;
 }
 
 export interface YgoCardRow {
@@ -81,6 +83,7 @@ export function expandYgoCatalog(file: YgoCatalogFile): Catalog {
       official: 0,
       total: s.total,
       abbr: s.code,
+      ...(s.img ? { art: true } : {}),
     };
   });
 

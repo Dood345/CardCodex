@@ -23,6 +23,7 @@ starting one.
 | File | Checks |
 | --- | --- |
 | `boot.e2e.mjs` | Pokémon, Yu-Gi-Oh! and Magic each open on their sets, and a set opens to its cards |
+| `sets.e2e.mjs` | the picture beside a set: a Pokémon symbol sixty sets down the list is asked for once the list is scrolled to it (the blank symbols of 2.4.1: a loading picture was placed against the page, so the browser never took it to be on screen), and one TCGdex has only as a PNG is asked for as one; a Magic set shows its symbol from the files shipped with the app, its promos the same one, a set without a symbol its code, and nothing is asked for far from the screen; a Yu-Gi-Oh! set asks for its product picture (from a mirror on the test machine, so YGOPRODeck is not asked) and shows its code where there is none |
 | `pictures.e2e.mjs` | a Yu-Gi-Oh! card page says its picture is a rendering shared by every printing (and how many artworks the card has), the scan results say to go by the set code and show it whole beside a long set name, and Pokémon and Magic card pages, which show the printing itself, say nothing |
 | `decks.e2e.mjs` | the copy-limit reminder in all three games; twelve old Special Darkness Energy flagged, explained and switched to basic Energy with the owned copies; a mixed deck not flagged; the large card view from a deck line |
 | `recommender.e2e.mjs` | the three card sources and their one-line explanations; "Only my cards" building from owned cards alone; in each game a deck built from an idea, kept, its Deck check and a practice hand |

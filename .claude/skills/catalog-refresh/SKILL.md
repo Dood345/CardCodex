@@ -37,8 +37,8 @@ All raw downloads land in `scripts/.cache/` (gitignored):
   `chrome-profile/` (emulator / grid bench). Leave them alone.
 
 With the cache present a run reuses every download, so it **cannot** pick up new sets or cards.
-The only network traffic of a cached Pokémon run is the logo/symbol `HEAD` probe per set (not
-cached), plus, once the week-old answers have expired, the picture probes: a `HEAD` per blank card on
+The only network traffic of a cached Pokémon run is the logo/symbol `HEAD` probes per set (not
+cached; `npm run catalog -- --symbols-only` runs just these on the catalog on disk), plus, once the week-old answers have expired, the picture probes: a `HEAD` per blank card on
 TCGdex and about fifty expansion pages on Scrydex (four requests a second). To refresh for real:
 
 ```bash
@@ -61,7 +61,7 @@ exit means nothing was written that can be trusted.
 
 Pokémon `===== SUMMARY =====` block: `sets:` and `cards:` (compare with the committed file, they
 only grow), `categories:` only Pokemon/Trainer/Energy, `out-of-range dex ids: 0`, `species: 1025`,
-`asset probes [ok, fail]` (a handful of failures is normal: the logo flag is cleared for them),
+`asset probes` (logos, and symbols as WebP, as PNG only, or none: about 124 / 23 / 55 sets),
 `img buckets:` (`scrydex=` about 1,300 and `none=` a few dozen; `scrydex=0` with a large `none` means
 the Scrydex step found nothing and the catalog must not be committed), the `pictures from Scrydex …` line
 (any card listed under "same number under another name" was left without a picture on purpose),

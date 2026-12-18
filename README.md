@@ -164,6 +164,8 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
 - **Printings are the unit**: every catalog entry is one printed set code (`LOB-EN001`), so the
   Sets tab (grouped by release year, ~1,037 sets), binders and quantities all work per printing, and
   a card page lists the other printings of the same card.
+- **A set shows its product**: the pack, box or tin, for the 910 sets YGOPRODeck has a picture of,
+  fetched once and kept on the device like the card pictures; the set code stands in for the rest.
 - **Card facts**: card type, attribute, monster type / spell & trap property, Level/Rank/Link,
   ATK/DEF, archetype link, rarity and passcode. Search understands names, archetypes, monster types,
   set names, set codes and 8-digit passcodes; filters narrow by attribute, rarity and year.
@@ -195,6 +197,11 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
 - **Sets is the browse tab** (four tabs instead of five): about 1,000 paper sets from Alpha to the
   newest previews, grouped by release year, each with its binder and completion bar. Token, art
   series, promo and commemorative sets are sets of their own, as Scryfall lists them.
+- **Set symbols** ship with the app: 340 small drawings from Scryfall (0.7 MB) cover the 972 sets
+  that have one (a set's tokens and promos carry its symbol), drawn in the colour of the text on
+  every theme. Scryfall asks that they be downloaded, not linked to; `npm run set-icons` does that
+  (`scripts/build-set-icons.mjs`, run by `npm run catalog:mtg`). The set code stands in for the 36
+  sets without a symbol.
 - **Printings are the unit**, as for Yu-Gi-Oh!: every catalog entry is one set + collector number
   (id `mtg:lea-161`; numbers may carry letters or `★`), about 111k printings of 38k distinct cards.
   The Scryfall Oracle id ties the printings of a card together: a card page lists its other
@@ -307,6 +314,9 @@ npm run catalog:ygo
 ```bash
 npm run catalog:mtg
 ```
+
+`npm run catalog:mtg` also fetches the set symbols of new sets (`npm run set-icons` does only that),
+and `npm run catalog -- --symbols-only` looks the Pokémon set symbols up again without a rebuild.
 
 ```bash
 npm run hashes
@@ -469,8 +479,9 @@ TCGdex has no picture of (about 6 % of the catalog), card images provided by
 [Scrydex](https://scrydex.com), used with their permission ([record](docs/scrydex-permission.md)).
 Pokédex data and sprites:
 [PokéAPI](https://pokeapi.co). Yu-Gi-Oh! card data and images: [YGOPRODeck](https://ygoprodeck.com).
-Magic: The Gathering card data and images: [Scryfall](https://scryfall.com); CardCodex is not
-produced by or endorsed by Scryfall.
+Yu-Gi-Oh! product pictures in the Sets list: YGOPRODeck as well.
+Magic: The Gathering card data, card images and set symbol drawings: [Scryfall](https://scryfall.com);
+CardCodex is not produced by or endorsed by Scryfall.
 Card values: TCGplayer market prices by way of [TCGCSV](https://tcgcsv.com) (Pokémon, Yu-Gi-Oh!) and
 Scryfall (Magic); CardCodex is not affiliated with TCGplayer or TCGCSV.
 Pokémon and Pokémon character names are trademarks of Nintendo, Creatures Inc. and GAME FREAK; Pokémon

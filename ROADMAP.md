@@ -83,8 +83,8 @@ gzipped, loaded like the other games). Still to do:
   naming the commander and checking colour identity.
 - Oracle text ships as `mtg/text.json` (1.4 MB gzipped), loaded by the deck recommender only. Showing
   it on the card page and searching by it are still open.
-- Set symbols: Scryfall serves one SVG per set (`icon_svg_uri` in `/sets`); the Sets list shows the
-  set code instead for now.
+- Set symbols: done in 2.4.2. Scryfall's drawings (`icon_svg_uri` in `/sets`) ship with the app, 340
+  files for 972 sets (`npm run set-icons`).
 - Size on phones: the Magic index takes ~100 MB of JS heap on desktop Chrome and about 0.7 s to
   fetch, parse and index; not yet measured on a phone or the emulator, and the APK grows by the
   catalog file.
