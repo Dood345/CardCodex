@@ -172,4 +172,95 @@ export default [
       assert.equal(await page.run(() => !!document.querySelector('[data-scan-twin]')), false);
     },
   },
+  {
+    name: 'Magic scan: an early core-set card is narrowed by its artist credit, the look-alikes say how they differ, and every printing can be picked',
+    async run({ page, base }) {
+      await openApp(page, base, 'mtg', '#/scan');
+      // What a Revised Wall of Swords prints, the mana cost read onto the name line: Unlimited, Beta and Alpha print the same.
+      const ids = await page.run(async () => {
+        const { loadCatalog } = await import('/src/data/catalog.ts');
+        const { mtg } = await import('/src/games/mtg/index.tsx');
+        const { patchScanSession } = await import('/src/pages/scan/session.ts');
+        const matcher = mtg.createMatcher(await loadCatalog('mtg'));
+        const lines = ['Wall of Swords 3', 'Summon Wall', 'Flying', 'Illus. © Mark Tedin', '3/5'];
+        const results = matcher.scanLines(lines.map((text, i) => ({ text, bbox: { x: 40, y: 40 + i * 150, w: 300, h: 24 }, confidence: 0.9 })));
+        const url = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        patchScanSession({ still: { url, w: 600, h: 840, results, busy: false, lineCount: lines.length, source: 'file' } });
+        return { best: results[0].card.id, confident: results[0].confident, runners: results[0].alternatives.slice(0, 3).map((a) => a.card.id) };
+      });
+      assert.deepEqual(ids, { best: 'mtg:3ed-43', confident: false, runners: ['mtg:2ed-43', 'mtg:leb-43', 'mtg:lea-42'] });
+
+      const shown = await page.waitFor(
+        () => {
+          const text = (sel) => [...document.querySelectorAll(sel)].map((e) => e.textContent.trim());
+          const all = document.querySelector('[data-all-printings-open]');
+          return all && { ask: text('[data-ask-printing]'), tells: text('.scan-bottom [data-printing-tell]'), runners: text('.cand-runner .cand-printing'), all: all.textContent.trim() };
+        },
+        { what: 'the scan of Wall of Swords' },
+      );
+      assert.equal(shown.ask.length, 1, 'the choice of printing is put to the user');
+      assert.deepEqual(shown.runners, ['Unlimited Edition · 43', 'Limited Edition Beta · 43', 'Limited Edition Alpha · 42']);
+      assert.deepEqual(shown.tells, [
+        'White border, pale colours, a flat frame, no date at the bottom',
+        'White border, deep colours, a bevelled edge around the frame',
+        'Black border, ordinary corners',
+        'Black border, corners rounder than on any later printing',
+      ]);
+      const total = Number(/^All (\d+) printings of Wall of Swords$/.exec(shown.all)?.[1]);
+      assert.ok(total >= 23, `every printing is counted: ${shown.all}`);
+      assert.equal(await page.run(overflowsSideways), false, 'the Scan tab fits the phone width');
+
+      // The sheet holds them all: the scanner's guesses, then the rest.
+      await page.run(() => document.querySelector('[data-all-printings-open]').click());
+      const sheet = await page.waitFor(
+        () => {
+          const el = document.querySelector('.sheet [data-all-printings]');
+          return el && { guesses: document.querySelectorAll('.sheet .correction-body .scan-candidate').length, others: el.querySelectorAll('.scan-candidate').length, label: el.querySelector('.scan-section-label').textContent.trim() };
+        },
+        { what: 'the other printings in the sheet' },
+      );
+      assert.equal(sheet.guesses + sheet.others, total);
+      assert.equal(sheet.label, `The other ${sheet.others} printings of Wall of Swords`);
+
+      // A year narrows them: Fifth Edition is one of the two printings of 1997, and says how it is told.
+      await page.run(() => {
+        const input = document.querySelector('.sheet .search-input');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1997');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const narrowed = await page.waitFor(
+        () => {
+          const rows = [...document.querySelectorAll('.sheet [data-all-printings] .scan-candidate')];
+          return rows.length === 2 && rows.map((r) => ({ id: r.dataset.printing, tell: r.querySelector('[data-printing-tell]')?.textContent.trim() ?? null }));
+        },
+        { what: 'the printings of 1997' },
+      );
+      assert.deepEqual(narrowed, [
+        { id: 'mtg:por-37', tell: null },
+        { id: 'mtg:5ed-67', tell: 'White border, "© 1997" at the bottom' },
+      ]);
+      assert.equal(await page.run(() => document.querySelector('.sheet').scrollWidth > document.querySelector('.sheet').clientWidth), false, 'the sheet fits the phone width');
+
+      // Picking one adds that printing.
+      await page.run(() => document.querySelector('.sheet [data-printing="mtg:5ed-67"]').click());
+      const owned = await page.waitFor(
+        async () => {
+          const { db } = await import('/src/data/db.ts');
+          const rows = (await db.collection.toArray()).filter((e) => e.qty > 0).map((e) => e.cardId);
+          return rows.length > 0 && rows;
+        },
+        { what: 'the card to be added' },
+      );
+      assert.deepEqual(owned, ['mtg:5ed-67']);
+
+      // The card pages of the two the user could not tell apart say what to look at.
+      await openApp(page, base, 'mtg', '#/card/mtg:3ed-43');
+      await page.waitFor(() => !!document.querySelector('.facts [data-printing-tell]'), { timeout: 60_000, what: 'the Revised card page' });
+      assert.equal((await page.run(facts))['Told apart by'], 'White border, pale colours, a flat frame, no date at the bottom.');
+      await openApp(page, base, 'mtg', '#/card/mtg:2ed-43');
+      await page.waitFor(() => !!document.querySelector('.facts [data-printing-tell]'), { timeout: 60_000, what: 'the Unlimited card page' });
+      assert.equal((await page.run(facts))['Told apart by'], 'White border, deep colours, a bevelled edge around the frame.');
+      assert.equal(await page.run(overflowsSideways), false, 'the card page fits the phone width');
+    },
+  },
 ];

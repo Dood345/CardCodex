@@ -71,8 +71,11 @@ gzipped, loaded like the other games). Still to do:
 
 - Scanner: the name sits top-left and the collector number and set code bottom-left, so a new OCR
   geometry and a real matcher in `src/scanner/mtg/` (fuzzy names, per-card line grouping for binder
-  pages). `src/games/mtg/match.ts` is a minimal placeholder (exact name, set code + number, one card
-  per frame) and `createMatcher` in the profile is where the real one plugs in.
+  pages). `src/games/mtg/match.ts` is a small placeholder (exact name, set code + number, one card
+  per frame; since 2.4.1 the printings of a name are ranked by the artist credit and the copyright
+  line, which is all the early core sets print) and `createMatcher` in the profile is where the
+  real one plugs in. Still unread: the border colour (black for Alpha and Beta, white for Unlimited
+  and Revised), which a snapped photo could measure and which would halve what is asked there.
 - Artwork hashes: `hashFileFor` (`src/scanner/artwork.ts`) has no Magic case yet; a table over ~98k
   printings is about 3 MB, or hash per illustration id to share pictures between reprints.
 - Decks: done in 1.9.0. A Magic deck has 60 cards or more and a sideboard of up to 15, or follows

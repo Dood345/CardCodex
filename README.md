@@ -218,7 +218,18 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
   copyright line, and unowned cards in a set are faded rather than greyed.
 - **Scanner**: basic for now. A placeholder matcher (`src/games/mtg/match.ts`) reads the card name
   and the set code and collector number at the bottom-left of one card; there is no artwork hash
-  table yet, so binder-page scanning only has OCR to go on.
+  table yet, so binder-page scanning only has OCR to go on. A name is seldom one printing (Wall of
+  Swords has 23), and the core sets before 1999 print no set symbol or collector number, so a name
+  read without them is narrowed by what the card does print: the artist credit, the copyright year
+  ("© 1995" is Fourth Edition), a collector number or set code read alone, and the undated
+  "Illus. ©" credit of the sets before Fourth Edition. What still reads alike is asked: an
+  Unlimited and a Revised card print the same lines, so the scan offers the commonest first and the
+  others under it, each with how it is told by eye ("White border, pale colours, a flat frame…",
+  `src/games/mtg/look-alikes.ts`; the card page says it too, under "Told apart by").
+- **Every printing in the scan picker** (all games): the "Which card is it?" sheet lists every
+  printing of the scanned card under the scanner's guesses, and what is typed there narrows them by
+  set name, set code, number or year. A scan result links to it ("All 23 printings of Wall of
+  Swords"), so the printing in hand is always among the choices.
 
 ## Data
 
