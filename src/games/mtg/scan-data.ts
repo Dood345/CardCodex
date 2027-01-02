@@ -31,20 +31,16 @@ async function drawSymbol(icon: string): Promise<SymbolRaster | undefined> {
   const res = url && (await fetch(url));
   const sized = res && res.ok ? sizedSvg(await res.text(), SYMBOL_RASTER) : undefined;
   if (!sized) return undefined;
-  const blob = URL.createObjectURL(new Blob([sized.svg], { type: 'image/svg+xml' }));
-  try {
-    const img = new Image();
-    img.src = blob;
-    await img.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = sized.w;
-    canvas.height = sized.h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(img, 0, 0, sized.w, sized.h);
-    return symbolRaster({ width: sized.w, height: sized.h, data: ctx.getImageData(0, 0, sized.w, sized.h).data });
-  } finally {
-    URL.revokeObjectURL(blob);
-  }
+  const img = new Image();
+  // Not a blob address: making one takes Android's WebView some 15 ms, and a basic land has 190 symbols.
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(sized.svg)}`;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = sized.w;
+  canvas.height = sized.h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(img, 0, 0, sized.w, sized.h);
+  return symbolRaster({ width: sized.w, height: sized.h, data: ctx.getImageData(0, 0, sized.w, sized.h).data });
 }
 
 const drawn = new Map<string, Promise<SymbolRaster | undefined>>();

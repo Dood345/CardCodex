@@ -41,7 +41,7 @@ import { href } from '@/ui/router';
 import { PageScan, openPagePhoto } from './scan/PageScan';
 import { SetPicker, useScanSets } from './scan/SetPicker';
 import { SessionBar, SessionList, SessionSheet } from './scan/SessionSheet';
-import { SnapScan, cropToGuide, type SnapCapture } from './scan/SnapScan';
+import { SnapScan, cropTo, type SnapCapture } from './scan/SnapScan';
 import {
   clearAdded,
   getScanSession,
@@ -78,8 +78,6 @@ const RUNNER_UPS = 2;
 const STILL_RUNNER_UPS = 3;
 /** Rows the start screen lists of what the scanner added (this session, or earlier from the log); the sheet has the rest. */
 const START_LIST_MAX = 3;
-/** Margin around the card guide kept in a snapped photo's crop (share of the guide). */
-const SNAP_CROP_PAD = 0.25;
 /** How long the "last added" stepper stays after the last interaction. */
 const LAST_ADDED_MS = 6000;
 
@@ -126,6 +124,10 @@ export default function ScanPage() {
   const matcher: ScanMatcher = useMemo(() => game.createMatcher(index), [game, index]);
   const [scanSets] = useScanSets();
   useEffect(() => matcher.chooseSets?.(scanSets), [matcher, scanSets]);
+  // What reading a card needs is made ready while the camera is being pointed, not when the first picture waits for it.
+  useEffect(() => {
+    if (armed) matcher.prepare?.();
+  }, [armed, matcher]);
   const recognizer = recognizerFor(settings);
   // The artwork table for stills (the live hook loads the same cached promise for itself).
   const [table, setTable] = useState<HashTable | null>(null);
@@ -371,11 +373,10 @@ export default function ScanPage() {
     [scanStill],
   );
 
-  /** A photo snapped in the camera view: the card guide plus a margin, read like a gallery photo. */
+  /** A card snapped in the camera view: what was on screen, read like a gallery photo. */
   const scanSnap = useCallback(
     async (cap: SnapCapture) => {
-      const { canvas, guide } = cropToGuide(cap.source, cap.guide, SNAP_CROP_PAD, STILL_MAX_WIDTH, STILL_MIN_WIDTH, { w: cap.w, h: cap.h });
-      (cap.source as { close?: () => void }).close?.();
+      const { canvas, guide } = cropTo(cap.source, cap.visible, cap.guide);
       const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
       const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/jpeg', 0.9);
       const prev = getScanSession().still;

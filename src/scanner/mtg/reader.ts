@@ -6,13 +6,15 @@
  * same code runs on a canvas in the app and on files in scripts/mtg-scan-bench.mjs.
  */
 import type { CatalogCard } from '@/data/types';
-import { fitSingleCard } from '../grid';
-import { median, unionBox } from '../ocr-normalize';
+import { breather, inSlices, type Breath } from '../breathe';
+import { fitSingleCard, type RgbaImage } from '../grid';
+import { boundedDamerau, median, unionBox } from '../ocr-normalize';
+import { findOutlines, layFlat, OUTLINE_PAD, OUTLINE_WIDTH, quadMap, type Quad } from '../outline';
 import type { Box, CardPicture, RecognizedLine, ScanAlternative, ScanCandidate } from '../types';
 import { nameCard, NAMED_MIN, type MtgNameIndex, type NamedCard } from './names';
 import { printedSymbol, rankPrintings, readClues, type PrintingClues, type PrintingContext, type RankedPrinting } from './printing';
 import { buildSheet, linesByStrip, MTG_STRIPS } from './strips';
-import { matchSymbols, SYMBOL_CARD_PX, type SymbolRaster } from './symbol';
+import { matchingSymbols, SYMBOL_CARD_PX, type SymbolRaster } from './symbol';
 
 export interface ReaderData {
   names: MtgNameIndex;
@@ -37,17 +39,40 @@ const ASPECT = 63 / 88;
 /** Height between the middle of the title and the middle of the type line, as a share of the card's: 0.518 to 0.526 on every frame. */
 const TITLE_TO_TYPE = 0.522;
 const TITLE_Y = 0.06;
-const TYPE_RE = /\b(summon|creature|enchant\w*|instant|interrupt|sorcery|artifact|land|planeswalker|legendary|legend|basic|battle|kindred|tribal)\b/i;
+/** Card types as printed on the type line over the years. */
+const TYPES = ['summon', 'creature', 'enchantment', 'enchant', 'instant', 'interrupt', 'sorcery', 'artifact', 'land', 'planeswalker', 'legendary', 'legend', 'basic', 'battle', 'kindred', 'tribal'];
+/**
+ * The lines of the type strip with the card types spelled right: the raised lettering of the old frames reads
+ * "Iastant" and "Sumnon". `typed`: the lines that hold one.
+ */
+export function readTypes(lines: readonly RecognizedLine[]): { lines: RecognizedLine[]; typed: RecognizedLine[] } {
+  const typed: RecognizedLine[] = [];
+  const out = lines.map((l) => {
+    let hit = false;
+    const text = l.text.replace(/[A-Za-z01|]{4,}/g, (word) => {
+      const w = word.toLowerCase();
+      const t = TYPES.find((x) => x === w) ?? TYPES.find((x) => x.length >= 6 && boundedDamerau(w, x, x.length >= 9 ? 2 : 1) <= (x.length >= 9 ? 2 : 1));
+      if (!t) return word;
+      hit = true;
+      return t[0].toUpperCase() + t.slice(1);
+    });
+    const line = { ...l, text };
+    if (hit) typed.push(line);
+    return line;
+  });
+  return { lines: out, typed };
+}
+
 /** Margin around the guide searched for the card's edges. */
 const EDGE_PAD = 0.1;
 
 /**
- * Where the card is: the guide, moved and scaled by the two lines whose place on every card is known. With
+ * Where the card is: the guide, moved and scaled by the two lines whose place on every card is known (`typed`:
+ * lines that hold a card type). With
  * only one of them read it is moved, with neither the guide stands.
  */
-export function placeCard(guide: Box, title: RecognizedLine | undefined, type: readonly RecognizedLine[]): { card: Box; typeY?: number } {
+export function placeCard(guide: Box, title: RecognizedLine | undefined, typed: readonly RecognizedLine[]): { card: Box; typeY?: number } {
   const mid = (l: RecognizedLine) => l.bbox.y + l.bbox.h / 2;
-  const typed = type.filter((l) => TYPE_RE.test(l.text));
   const typeY = typed.length ? median(typed.map(mid)) : undefined;
   const titleY = title && mid(title);
   let h = guide.h;
@@ -102,7 +127,7 @@ export async function readBorder(pic: CardPicture, guide: Box): Promise<Printing
 }
 
 /** The set symbols of `icons` compared with the right end of the type line. */
-export async function readSymbols(pic: CardPicture, card: Box, typeY: number | undefined, icons: readonly string[], symbol: ReaderData['symbol']) {
+export async function readSymbols(pic: CardPicture, card: Box, typeY: number | undefined, icons: readonly string[], symbol: ReaderData['symbol'], breath: Breath) {
   const rasters = new Map<string, SymbolRaster>();
   await Promise.all(
     icons.map(async (i) => {
@@ -120,24 +145,116 @@ export async function readSymbols(pic: CardPicture, card: Box, typeY: number | u
   if (x1 - x0 < 20 || y1 - y0 < 10) return [];
   const region = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   const img = await pic.sample(region, Math.round((region.w / card.w) * SYMBOL_CARD_PX));
-  return matchSymbols(img, rasters, SYMBOL_CARD_PX);
+  return inSlices(matchingSymbols(img, rasters, SYMBOL_CARD_PX), breath);
 }
 
-/** Everything the card says about itself. `chosen`: ids of the sets the user said the cards are from. */
+/** Width, px, of the card in the coordinates of a picture laid flat, and the margin around it. */
+const FLAT_W = 1000;
+const FLAT_PAD = 0.1;
+/** The card's pixels are taken at no more than this width: what the sheet can use, and no more memory than a phone has. */
+const SOURCE_MAX = 1700;
+
+/** The card with corners `quad` (px of `pic`) as a picture of its own, square to the camera; `back` takes its boxes to `pic`. */
+async function flatPicture(pic: CardPicture, quad: Quad): Promise<{ pic: CardPicture; guide: Box; back: (b: Box) => Box }> {
+  const xs = quad.map((p) => p.x);
+  const ys = quad.map((p) => p.y);
+  const mx = (Math.max(...xs) - Math.min(...xs)) * FLAT_PAD;
+  const my = (Math.max(...ys) - Math.min(...ys)) * FLAT_PAD;
+  const x0 = Math.max(0, Math.floor(Math.min(...xs) - mx));
+  const y0 = Math.max(0, Math.floor(Math.min(...ys) - my));
+  const region = { x: x0, y: y0, w: Math.min(pic.w, Math.ceil(Math.max(...xs) + mx)) - x0, h: Math.min(pic.h, Math.ceil(Math.max(...ys) + my)) - y0 };
+  const src: RgbaImage = await pic.sample(region, Math.min(SOURCE_MAX, region.w));
+  const k = src.width / region.w;
+  const inSrc = quad.map((p) => ({ x: (p.x - x0) * k, y: (p.y - y0) * k })) as unknown as Quad;
+  const guide = { x: FLAT_W * FLAT_PAD, y: (FLAT_W / ASPECT) * FLAT_PAD, w: FLAT_W, h: FLAT_W / ASPECT };
+  const share = (b: Box): Box => ({ x: (b.x - guide.x) / guide.w, y: (b.y - guide.y) / guide.h, w: b.w / guide.w, h: b.h / guide.h });
+  const at = quadMap(quad);
+  return {
+    pic: {
+      w: guide.w + 2 * guide.x,
+      h: guide.h + 2 * guide.y,
+      sample: (r, width) => layFlat(src, inSrc, share(r), width, ASPECT),
+      recognize: (img) => pic.recognize(img),
+    },
+    guide,
+    back(b) {
+      const s = share(b);
+      const ps = [at(s.x, s.y), at(s.x + s.w, s.y), at(s.x + s.w, s.y + s.h), at(s.x, s.y + s.h)];
+      const x = Math.min(...ps.map((p) => p.x));
+      const y = Math.min(...ps.map((p) => p.y));
+      return { x, y, w: Math.max(...ps.map((p) => p.x)) - x, h: Math.max(...ps.map((p) => p.y)) - y };
+    },
+  };
+}
+
+/** The corners of the card in `pic`, likeliest first: nobody fills the guide to the edge, or holds the phone quite level. */
+async function cornersNear(pic: CardPicture, guide: Box): Promise<Quad[]> {
+  const x0 = Math.max(0, guide.x - OUTLINE_PAD * guide.w);
+  const y0 = Math.max(0, guide.y - OUTLINE_PAD * guide.h);
+  const region = { x: x0, y: y0, w: Math.min(pic.w, guide.x + guide.w * (1 + OUTLINE_PAD)) - x0, h: Math.min(pic.h, guide.y + guide.h * (1 + OUTLINE_PAD)) - y0 };
+  const img = await pic.sample(region, OUTLINE_WIDTH);
+  const k = region.w / img.width;
+  const inImg = { x: (guide.x - x0) / k, y: (guide.y - y0) / k, w: guide.w / k, h: guide.h / k };
+  return findOutlines(img, inImg, ASPECT, 2).map((o) => o.quad.map((p) => ({ x: x0 + p.x * k, y: y0 + p.y * k })) as unknown as Quad);
+}
+
+/** With the type line in its strip, the bottom line in its own, or a title or rules text read as well as this, means the outline was right, and no other is tried. */
+const PLACED_TITLE = 0.7;
+const PLACED_RULES = 0.45;
+/** What a strip that holds what it should (a card type; a year, a credit or a number) adds to a reading. */
+const IN_PLACE = 0.12;
+/** A later outline must read this much better than an earlier, likelier one. */
+const BETTER_BY = 0.03;
+
+/**
+ * Everything the card says about itself. `chosen`: ids of the sets the user said the cards are from.
+ *
+ * The strips are cut from the card's own outline, laid flat. Where the title or the type line is then not in
+ * its strip, the outline was the wrong one, and the next is tried, the guide last; the best reading counts.
+ */
 export async function readMtgCard(pic: CardPicture, guide: Box, data: ReaderData, chosen: readonly string[] = []): Promise<CardReading> {
-  const sheet = await buildSheet(MTG_STRIPS, guide, pic, (r, w) => pic.sample(r, w));
-  const lines = linesByStrip(await pic.recognize(sheet.img), sheet.parts);
+  const breath = breather();
   const among = chosen.length ? new Set(chosen.flatMap((s) => [...data.cardsIn(s)])) : undefined;
-  const names = nameCard(data.names, lines.title, lines.type, lines.text, among);
+  const places: (Quad | undefined)[] = [...(await cornersNear(pic, guide)), undefined];
+  let best: { view: CardPicture; guide: Box; back: (b: Box) => Box; lines: CardReading['lines']; typed: RecognizedLine[]; names: NamedCard[]; worth: number } | undefined;
+  for (const quad of places) {
+    const flat = quad ? await flatPicture(pic, quad) : { pic, guide, back: (b: Box) => b };
+    await breath();
+    const sheet = await buildSheet(MTG_STRIPS, flat.guide, flat.pic, async (r, w) => {
+      await breath();
+      return flat.pic.sample(r, w);
+    });
+    const lines = linesByStrip(await flat.pic.recognize(sheet.img), sheet.parts);
+    const types = readTypes(lines.type);
+    lines.type = types.lines;
+    const typed = types.typed.length > 0;
+    const names = nameCard(data.names, lines.title, lines.type, lines.text, among);
+    await breath();
+    const foot = readClues(lines.bottom, lines.type, lines.text);
+    const signed = foot.year !== undefined || foot.illus || foot.numbers.length > 0;
+    const worth = (names[0]?.score ?? 0) + (typed ? IN_PLACE : 0) + (signed ? IN_PLACE : 0);
+    if (!best || worth > best.worth + BETTER_BY) best = { view: flat.pic, guide: flat.guide, back: flat.back, lines, typed: types.typed, names, worth };
+    // Hardly a word anywhere is an empty pocket, not a card in the wrong place.
+    if (Object.values(lines).flat().length < 2) break;
+    if (typed && names[0] && names[0].score >= NAMED_MIN && (signed || names[0].title >= PLACED_TITLE || names[0].rules >= PLACED_RULES)) break;
+  }
+  const { view, back, lines, names } = best!;
   const clues = readClues(lines.bottom, lines.type, lines.text);
-  const { card, typeY } = placeCard(guide, names[0]?.line, lines.type);
-  if (names[0]) {
+  const { card, typeY } = placeCard(best!.guide, names[0]?.line, best!.typed);
+  // A name nobody would be offered is a guess, and with sets chosen mostly a basic land's: no symbols are compared for it.
+  if (names[0] && names[0].score >= NAMED_MIN) {
     const sets = data.printingsOf(names[0].oid).flatMap((c) => data.setById.get(c.set) ?? []);
     const icons = [...new Set(sets.map(printedSymbol).filter((i): i is string => !!i))];
-    if (icons.length) clues.symbols = await readSymbols(pic, card, typeY, icons, data.symbol);
-    clues.border = await readBorder(pic, guide);
+    if (icons.length) clues.symbols = await readSymbols(view, card, typeY, icons, data.symbol, breath);
+    clues.border = await readBorder(view, best!.guide);
   }
-  return { names, clues, card, lines };
+  const moved = (l: RecognizedLine): RecognizedLine => ({ ...l, bbox: back(l.bbox) });
+  return {
+    names: names.map((n) => (n.line ? { ...n, line: moved(n.line) } : n)),
+    clues,
+    card: back(card),
+    lines: { title: lines.title.map(moved), type: lines.type.map(moved), text: lines.text.map(moved), bottom: lines.bottom.map(moved) },
+  };
 }
 
 /** The card is taken as read at this score with this good a title; a printing may be added unasked only then. */

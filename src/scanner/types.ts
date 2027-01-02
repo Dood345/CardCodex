@@ -145,6 +145,8 @@ export interface ScanMatcher {
    * the whole picture (Magic: src/scanner/mtg/reader.ts). Empty when it names no card.
    */
   readCard?(picture: CardPicture, guide: Box): Promise<ScanCandidate[]>;
+  /** Gets ready whatever `readCard` needs, in the background: called as a camera opens, so the first card does not wait for it. */
+  prepare?(): void;
   /** The sets the user said the cards are from (none: any): their printings come first in every read that follows. */
   chooseSets?(ids: readonly string[]): void;
 }

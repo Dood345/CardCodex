@@ -5,7 +5,8 @@
  */
 import { normalizeText } from '@/data/normalize';
 import type { Catalog, CatalogCard } from '@/data/types';
-import { buildScanIndex, findNames, type ScanIndex } from '../match';
+import { atOnce } from '../breathe';
+import { findNames, scanIndexSteps, type ScanIndex } from '../match';
 import { boundedDamerau, normalizeName, unionBox } from '../ocr-normalize';
 import type { RecognizedLine } from '../types';
 
@@ -49,7 +50,13 @@ const wordsOf = (text: string): string[] => [...new Set(normalizeText(text).spli
 
 const squash = (s: string): string => normalizeName(s).replace(/ /g, '');
 
-export function buildMtgNameIndex(catalog: Catalog): MtgNameIndex {
+export const buildMtgNameIndex = (catalog: Catalog): MtgNameIndex => atOnce(nameIndexSteps(catalog));
+
+/** Cards handled between two places where the work may pause (see ../breathe.ts). */
+const STEP = 400;
+
+export function* nameIndexSteps(catalog: Catalog): Generator<void, MtgNameIndex> {
+  let done = 0;
   const oidsByName = new Map<string, string[]>();
   const nameByOid = new Map<string, string>();
   const typeByOid = new Map<string, string[]>();
@@ -58,6 +65,7 @@ export function buildMtgNameIndex(catalog: Catalog): MtgNameIndex {
   const squashed: [string, string][] = [];
   const one: CatalogCard[] = [];
   for (const c of catalog.cards) {
+    if (++done % STEP === 0) yield;
     if (c.oid) printings.set(c.oid, (printings.get(c.oid) ?? 0) + 1);
     if (!c.oid || nameByOid.has(c.oid)) continue;
     nameByOid.set(c.oid, c.name);
@@ -76,23 +84,27 @@ export function buildMtgNameIndex(catalog: Catalog): MtgNameIndex {
       }
     }
   }
-  return { scan: buildScanIndex({ ...catalog, cards: one }, { maxNameWords: 9 }), oidsByName, nameByOid, typeByOid, extras, taps: new Set(), printings, squashed };
+  const scan = yield* scanIndexSteps({ ...catalog, cards: one }, { maxNameWords: 9 });
+  return { scan, oidsByName, nameByOid, typeByOid, extras, taps: new Set(), printings, squashed };
 }
 
 /** Adds the rules text, so that a card whose title does not read is still found by its words. */
-export function addRulesText(index: MtgNameIndex, file: RulesTextFile): void {
+export const addRulesText = (index: MtgNameIndex, file: RulesTextFile): void => atOnce(rulesTextSteps(index, file));
+
+export function* rulesTextSteps(index: MtgNameIndex, file: RulesTextFile): Generator<void, void> {
   const byKey = new Map<string, string>();
   for (const oid of index.nameByOid.keys()) byKey.set(oid.replace(/-/g, '').slice(0, file.idLength), oid);
   const cards = new Map<string, number[]>();
   const oids: string[] = [];
   const words: string[][] = [];
-  file.ids.forEach((key, i) => {
-    const oid = byKey.get(key);
+  for (let i = 0; i < file.ids.length; i++) {
+    if (i % STEP === 0) yield;
+    const oid = byKey.get(file.ids[i]);
     const row = file.cards[i];
     const rules = row.o ?? row.f?.[0]?.o ?? '';
     const ws = wordsOf(rules);
     if (oid && /\{T\}[,:]/.test(rules)) index.taps.add(oid);
-    if (!oid || ws.length < 2) return;
+    if (!oid || ws.length < 2) continue;
     for (const w of ws) {
       const list = cards.get(w);
       if (list) list.push(oids.length);
@@ -100,7 +112,8 @@ export function addRulesText(index: MtgNameIndex, file: RulesTextFile): void {
     }
     oids.push(oid);
     words.push(ws);
-  });
+  }
+  yield;
   const weight = new Map<string, number>();
   for (const [w, list] of cards) weight.set(w, Math.log(oids.length / list.length));
   const total = new Float32Array(oids.length);

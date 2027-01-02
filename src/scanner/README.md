@@ -15,6 +15,8 @@ device except the one-time Tesseract language-model download (see Engines).
 | `ygo/parse.ts` / `ygo/match.ts` | Yu-Gi-Oh!: passcode / set code / ATK-DEF / type line parsing and `createYgoMatcher` (pure) |
 | `mtg/reader.ts` | Magic: reads one card from a still (`readMtgCard`) and turns the reading into a candidate (`toCandidate`); see "Magic" below |
 | `mtg/strips.ts` / `mtg/names.ts` / `mtg/symbol.ts` / `mtg/printing.ts` | its parts: the strips put on one sheet for the OCR engine, the card from title and rules text, the set symbol against the shipped drawings, the printing from every clue (pure) |
+| `outline.ts` | a card's four corners near a guide (`findOutlines`) and the card laid flat (`layFlat`) (pure) |
+| `breathe.ts` | long work in slices, so that the camera and taps get their turn |
 | `picture.ts` | a canvas as the `CardPicture` such a reader works on, and the card's outline on a photo taken without a guide (`findCard`) |
 | `page.ts` | binder-page geometry and per-pocket scanning (any game's matcher) |
 | `grid.ts` | finds the card grid in a frame (colour edge profiles, pitch by autocorrelation, phase/width search), `perspectiveCheck` (pure) |
@@ -194,15 +196,22 @@ Of the ordinary printings only 31 % can be told apart by their picture; number a
 all printed clues together 98 %. So there is no artwork table, and a still (snapped, from the gallery,
 or a binder pocket) goes through `ScanMatcher.readCard` instead of `scanLines`:
 
-1. **Strips.** Title, type line, rules box and the two bottom halves are cut out of the card's box,
+1. **Outline.** Nobody fills the guide to the edge or holds the phone level, so the card's four edges are
+   looked for around it (`outline.ts`, ~10 ms) and the card is laid flat. A black border on a dark table
+   has no edge; it is inferred from the printed frame inside it. If the type line or the bottom line then is
+   not in its strip, the next likely outline is read, and the guide as it is last.
+2. **Strips.** Title, type line, rules box and the two bottom halves are cut out of the card's box,
    evened out (old frames print pale letters on a pattern) and put on one sheet, so the engine runs once.
-2. **Which card.** Fuzzy title, backed by the words of the rules text (`public/data/mtg/text.json`) and the
+3. **Which card.** Fuzzy title, backed by the words of the rules text (`public/data/mtg/text.json`) and the
    type line. Broken titles are pieced together; rules text alone can name a card but is never "sure".
-3. **Which printing.** Only that card's printings are weighed (`rankPrintings`): number from June 1998,
+4. **Which printing.** Only that card's printings are weighed (`rankPrintings`): number from June 1998,
    set code from July 2014, symbol, year from April 1995, artist, border, "Tap to" against the tap
    sign, and the sets the user chose. The List and other odd printings start behind the ordinary ones.
-4. **Sure** only with a good title and a clear lead. What cannot be read is asked: Alpha/Beta,
+5. **Sure** only with a good title and a clear lead. What cannot be read is asked: Alpha/Beta,
    Unlimited/Revised, and promos that differ by a stamp on the picture (`printingTell`).
+
+Everything long runs in slices (`breathe.ts`), and the name lists are built while the camera opens
+(`ScanMatcher.prepare`): together they are seconds on a phone, and a basic land has 190 symbols to compare.
 
 The live camera still uses `scanLines` (name and bottom line of the whole frame).
 
@@ -377,9 +386,11 @@ alternatives; the half-visible card below was left alone.
 
 **Snap mode** (`src/pages/scan/SnapScan.tsx`, `matchStillCard`): the default single-card flow since
 1.2.4 works like a binder page: the camera shows a card-shaped guide (80% of the visible height,
-the game's card aspect) and a shutter; a tap takes a full-resolution photo through the still
-pipeline (`photo.ts`, preview copy as the fallback), the guide plus a 25% margin is cropped to
-1,200–1,600 px and read like a gallery photo, and the still lists the best match with up to three
+the game's card aspect) and a shutter; a tap keeps the preview frame on screen (the sharpest of four
+within a quarter of a second), and what was in view is read like a gallery photo, with the guide 800 to 1,100 px wide. Until
+2.5.0 the tap asked the camera for a full-size photo (`photo.ts`, still used for binder pages). It came
+a moment later, moved and sometimes refocusing, had to be aligned with what was framed, and was then shrunk
+to a card some 1,070 px wide, which a 4:3 preview holds as it is. The still lists the best match with up to three
 alternatives, each with its own Add. The still reader uses the picture too: `matchStillCard` hashes
 the guide region (plus 15%) with the wide live probes and merges the hits into the OCR candidate
 whose outline centre lies in the guide, or, with no such candidate, makes the matched card the

@@ -15,6 +15,7 @@
  *
  * Pure: the caller samples the region and rasterises the drawings.
  */
+import { atOnce } from '../breathe';
 import type { RgbaImage } from '../grid';
 import type { Box } from '../types';
 
@@ -194,6 +195,15 @@ const MIN_CONTRAST = 9;
  * `cardPx` is the card's width in the region's pixels.
  */
 export function matchSymbols(img: RgbaImage, symbols: ReadonlyMap<string, SymbolRaster>, cardPx: number): SymbolHit[] {
+  return atOnce(matchingSymbols(img, symbols, cardPx));
+}
+
+/** More drawings than this are first laid on at one size, and only the best of them at every size. */
+const ROUGH_OVER = 30;
+const ROUGH_KEEP = 20;
+
+/** `matchSymbols`, drawing by drawing: a basic land has 190 of them, seconds of work on a phone. */
+export function* matchingSymbols(img: RgbaImage, symbols: ReadonlyMap<string, SymbolRaster>, cardPx: number): Generator<void, SymbolHit[]> {
   const W = img.width;
   const H = img.height;
   const luma = new Float32Array(W * H);
@@ -231,11 +241,10 @@ export function matchSymbols(img: RgbaImage, symbols: ReadonlyMap<string, Symbol
     const outline = evar > 0 && t.edgeVar > 0 ? Math.max(0, e / Math.sqrt(evar * t.edgeVar)) : 0;
     return 0.5 * tone + 0.5 * outline;
   };
-  const hits: SymbolHit[] = [];
-  for (const [icon, raster] of symbols) {
+  const lay = (icon: string, raster: SymbolRaster, scales: readonly number[]): SymbolHit => {
     let best: SymbolHit = { icon, score: 0, box: { x: 0, y: 0, w: 0, h: 0 } };
     const fitted = Math.min(SYMBOL_BOX.w / raster.width, SYMBOL_BOX.h / raster.height) * Math.max(raster.width, raster.height);
-    for (const scale of SYMBOL_SCALES) {
+    for (const scale of scales) {
       const t = template(raster, fitted * scale * cardPx);
       if (t.w > W || t.h > H) continue;
       let bx = 0;
@@ -255,7 +264,22 @@ export function matchSymbols(img: RgbaImage, symbols: ReadonlyMap<string, Symbol
       }
       if (bs > best.score) best = { icon, score: bs, box: { x: bx, y: by, w: t.w, h: t.h } };
     }
-    hits.push(best);
+    return best;
+  };
+  const order = (p: SymbolHit, q: SymbolHit) => q.score - p.score || p.icon.localeCompare(q.icon);
+  let hits: SymbolHit[] = [];
+  const rough = symbols.size > ROUGH_OVER;
+  for (const [icon, raster] of symbols) {
+    hits.push(lay(icon, raster, rough ? [1] : SYMBOL_SCALES));
+    yield;
   }
-  return hits.sort((p, q) => q.score - p.score || p.icon.localeCompare(q.icon));
+  if (rough) {
+    const close = hits.sort(order).slice(0, ROUGH_KEEP);
+    hits = hits.slice(ROUGH_KEEP);
+    for (const h of close) {
+      hits.push(lay(h.icon, symbols.get(h.icon)!, SYMBOL_SCALES));
+      yield;
+    }
+  }
+  return hits.sort(order);
 }
