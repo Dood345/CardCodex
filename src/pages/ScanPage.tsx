@@ -31,6 +31,7 @@ import { focusTracks } from '@/scanner/focus';
 import { POCKET_SAMPLE_WIDTH, samplePocketLuma } from '@/scanner/hash';
 import { loadEnergyReferences, withBareEnergy, type EnergyReferences } from '@/scanner/energy';
 import { sampleRgba } from '@/scanner/grid';
+import { jpegBlob } from '@/scanner/jpeg';
 import { addLiveArtwork, matchStillCard } from '@/scanner/live-artwork';
 import type { PocketEntry } from '@/scanner/page';
 import { Toast, useToast } from '@/ui/components';
@@ -377,8 +378,7 @@ export default function ScanPage() {
   const scanSnap = useCallback(
     async (cap: SnapCapture) => {
       const { canvas, guide } = cropTo(cap.source, cap.visible, cap.guide);
-      const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
-      const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/jpeg', 0.9);
+      const url = URL.createObjectURL(jpegBlob(canvas));
       const prev = getScanSession().still;
       if (prev) URL.revokeObjectURL(prev.url);
       patchScanSession({ still: { url, w: canvas.width, h: canvas.height, results: [], busy: true, source: 'photo' } });
@@ -477,15 +477,18 @@ export default function ScanPage() {
     );
   }
 
-  if (snapMode && armed && !still) {
+  // The camera screen stays, its picture stopped, until the snapped card has been read.
+  const readingSnap = !!still?.busy && still.source === 'photo';
+  if (snapMode && armed && (!still || readingSnap)) {
     return (
       <>
         <SnapScan
           cardAspect={cardAspect}
           Icon={game.Icon}
-          onCaptured={(cap) => void scanSnap(cap)}
+          onCaptured={scanSnap}
+          reading={still?.url}
           onFile={() => fileRef.current?.click()}
-          onExit={() => setArmed(false)}
+          onExit={() => (still ? closeStill() : setArmed(false))}
           overlay={lastAddedBar}
         >
           {modeToggle}
@@ -573,7 +576,7 @@ export default function ScanPage() {
     <div className="scan-page">
       <div className="scan-view" ref={viewRef}>
         {still ? (
-          <img src={still.url} alt="Photo being scanned" className="scan-still" />
+          <img src={still.url} alt="Photo being scanned" className="scan-still" decoding="sync" />
         ) : (
           <video ref={scanner.videoRef} className={`scan-video${cameraLive ? '' : ' hidden'}`} poster={BLANK_POSTER} playsInline muted autoPlay />
         )}

@@ -400,4 +400,81 @@ export default [
       assert.deepEqual(wide, { w: 2560, h: 1500, guide: 860 });
     },
   },
+  {
+    name: 'Snap a card: the press is answered at once in every game, and the camera rests while the card is read',
+    async run({ page, base }) {
+      for (const game of ['mtg', 'pokemon', 'ygo']) {
+        await openApp(page, base, game, '#/scan');
+        await page.run(() => {
+          // Chrome encodes for toBlob only when the page is idle, and with a camera on a phone that took four seconds: here it never does.
+          HTMLCanvasElement.prototype.toBlob = () => {};
+          const c = document.createElement('canvas');
+          c.width = 1440;
+          c.height = 1920;
+          setInterval(() => {
+            const g = c.getContext('2d');
+            g.fillStyle = '#777';
+            g.fillRect(0, 0, 1440, 1920);
+          }, 30);
+          window.__streams = [];
+          navigator.mediaDevices.getUserMedia = async () => (window.__streams.push(c.captureStream(30)), window.__streams.at(-1));
+          [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Start camera').click();
+        });
+        const ready = () => !!document.querySelector('.snap-guide') && !document.querySelector('.shutter').disabled;
+        await page.waitFor(ready, { what: `the camera (${game})` });
+        await new Promise((r) => setTimeout(r, 300));
+        const seen = await page.run(async () => {
+          const at = () => document.querySelector('.scan-view').getBoundingClientRect().height;
+          const before = at();
+          const t0 = performance.now();
+          document.querySelector('.shutter').click();
+          while (!document.querySelector('[data-snap-taken]') && performance.now() - t0 < 5000) await new Promise((r) => setTimeout(r, 5));
+          const sign = document.querySelector('[data-snap-taken]');
+          const frozen = document.querySelector('[data-snap-frozen]');
+          const out = { ms: performance.now() - t0, text: sign?.textContent, frozen: !!frozen && !frozen.hidden && frozen.width > 300, off: document.querySelector('.shutter')?.disabled, moved: at() - before };
+          // × while the card is read: the camera again, not out of the scanner.
+          while (!document.querySelector('.scan-view img[src^="blob:"]') && performance.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 5));
+          out.resting = window.__streams.every((m) => m.getTracks().every((t) => t.readyState === 'ended'));
+          document.querySelector('[aria-label="Stop scanning"]')?.click();
+          return out;
+        });
+        assert.ok(seen.frozen && seen.off && /Got it/.test(seen.text) && /move the phone/.test(seen.text), `${game}: the press is seen to have worked: ${JSON.stringify(seen)}`);
+        assert.ok(seen.ms < 1500, `${game}: at once: ${JSON.stringify(seen)}`);
+        assert.equal(seen.moved, 0, `${game}: the picture stays where it was`);
+        assert.ok(seen.resting, `${game}: the camera is off while the card is read`);
+        await page.waitFor(() => window.__streams.some((m) => m.active) && !document.querySelector('[data-snap-taken]') && !document.querySelector('.shutter')?.disabled, { what: `the camera again after × (${game})` });
+      }
+    },
+  },
+  {
+    name: 'Capture a binder page: the frame is kept at once, without waiting for an idle page',
+    async run({ page, base }) {
+      await openApp(page, base, 'mtg', '#/sets');
+      await page.leave(() => {
+        const s = JSON.parse(localStorage.getItem('cardcodex.settings') || '{}');
+        s.scanMode = 'page';
+        localStorage.setItem('cardcodex.settings', JSON.stringify(s));
+        location.hash = '#/scan';
+        location.reload();
+      });
+      const button = (label) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith(label));
+      await page.waitFor(() => !!document.querySelector('.scan-page button'), { timeout: 60_000, what: 'the scanner' });
+      await page.run(() => {
+        HTMLCanvasElement.prototype.toBlob = () => {};
+        const c = document.createElement('canvas');
+        c.width = 1440;
+        c.height = 1920;
+        setInterval(() => {
+          const g = c.getContext('2d');
+          g.fillStyle = '#777';
+          g.fillRect(0, 0, 1440, 1920);
+        }, 30);
+        navigator.mediaDevices.getUserMedia = async () => c.captureStream(30);
+        if (window.ImageCapture) window.ImageCapture.prototype.takePhoto = () => Promise.reject(new Error('no photo'));
+      });
+      await page.waitFor(new Function(`const b = (${button})('Start camera') ?? (${button})('Capture page'); if (b?.textContent.includes('Start')) b.click(); return !!b && b.textContent.includes('Capture') && !b.disabled;`), { what: 'the camera' });
+      await page.run(new Function(`(${button})('Capture page').click()`));
+      await page.waitFor(() => !!document.querySelector('.scan-page img[src^="blob:"], .scan-page [style*="blob:"]'), { timeout: 15_000, what: 'the captured page' });
+    },
+  },
 ];

@@ -37,6 +37,7 @@ import {
 import { AUTO_IDLE, autoReady, autoStep, searchRegion, type AutoState } from '@/scanner/autocapture';
 import { GRID_SAMPLE_WIDTH, fitGrid, fitGridOnSource, sampleBoxToRegion, sampleRgba } from '@/scanner/grid';
 import { adviseCapture, measureGuidance, type CaptureAdvice, type GuidanceMetrics } from '@/scanner/guidance';
+import { jpegBlob } from '@/scanner/jpeg';
 import {
   PAGE_LAYOUTS,
   boxToFrac,
@@ -157,12 +158,6 @@ function captureTitle(frame: PageStill): string {
   const by = c.trigger === 'auto' ? ', auto-captured' : c.trigger === 'tap' ? ', captured by tap' : '';
   const grid = c.gridFit !== null ? `, grid fitted on the frame (${Math.round(c.gridFit * 100)}%)` : c.source === 'file' ? '' : ', grid from the live guide';
   return `Size of the captured frame: ${how}${prev}${extra}${by}${grid}`;
-}
-
-function canvasUrl(canvas: HTMLCanvasElement): Promise<string> {
-  return new Promise((resolve) => {
-    canvas.toBlob((blob) => resolve(blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/jpeg', 0.9)), 'image/jpeg', 0.92);
-  });
 }
 
 const lerp = (a: FracBox, b: FracBox, t: number): FracBox => ({
@@ -499,15 +494,14 @@ export function PageScan({
    */
   async function saveCapture() {
     if (!frame) return;
-    let blob: Blob | null = frame.blob ?? null;
+    let blob = frame.blob;
     if (!blob) {
       const canvas = document.createElement('canvas');
       canvas.width = frame.w;
       canvas.height = frame.h;
       canvas.getContext('2d')!.drawImage(frame.source, 0, 0);
-      blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.92));
+      blob = jpegBlob(canvas, 0.92);
     }
-    if (!blob) return;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const image = new File([blob], `cardcodex-page-${stamp}.jpg`, { type: 'image/jpeg' });
     const report = new File(
@@ -625,7 +619,7 @@ export function PageScan({
             extraFrom = 'preview';
           }
         }
-        captured = { source: canvas, url: await canvasUrl(canvas), w: canvas.width, h: canvas.height };
+        captured = { source: canvas, url: URL.createObjectURL(jpegBlob(canvas, 0.92)), w: canvas.width, h: canvas.height };
       }
     } finally {
       capturingRef.current = false;
