@@ -229,7 +229,7 @@ export function CandidateRow({
         <div className="cand-name">{card.name}</div>
         <PrintingLine card={card} set={set} after={owned ? ` · own ${owned}` : ''} />
         <PrintingTell card={card} set={set} />
-        <div className="cand-sub">
+        <div className="cand-sub cand-why">
           {Math.round(score * 100)}%{scoreLabel ? ` ${scoreLabel}` : ''} · {evidence.join(', ') || 'tap to choose'}
         </div>
       </div>
@@ -309,7 +309,7 @@ export function CorrectionSheet({
         <div className="cand-name">{o.card.name}</div>
         <PrintingLine card={o.card} set={o.set} />
         <PrintingTell card={o.card} set={o.set} />
-        {o.evidence.length > 0 && <div className="cand-sub">{o.evidence.join(', ')}</div>}
+        {o.evidence.length > 0 && <div className="cand-sub cand-why">{o.evidence.join(', ')}</div>}
       </div>
       <span className="cand-score">{i === 0 && o.card.id === current ? 'current' : `${Math.round(o.score * 100)}%`}</span>
     </button>

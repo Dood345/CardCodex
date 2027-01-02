@@ -193,7 +193,7 @@ to 1600 px before OCR (`fileToCanvas`). Real cards, and ML Kit on Android, remai
 ## Magic (`mtg/`)
 
 Of the ordinary printings only 31 % can be told apart by their picture; number and set code tell 94 %,
-all printed clues together 98 %. So there is no artwork table, and a still (snapped, from the gallery,
+all printed clues together 98 %. So pictures are not used to find a card, and a still (snapped, from the gallery,
 or a binder pocket) goes through `ScanMatcher.readCard` instead of `scanLines`:
 
 1. **Outline.** Nobody fills the guide to the edge or holds the phone level, so the card's four edges are
@@ -206,7 +206,11 @@ or a binder pocket) goes through `ScanMatcher.readCard` instead of `scanLines`:
    type line. Broken titles are pieced together; rules text alone can name a card but is never "sure".
 4. **Which printing.** Only that card's printings are weighed (`rankPrintings`): number from June 1998,
    set code from July 2014, symbol, year from April 1995, artist, border, "Tap to" against the tap
-   sign, and the sets the user chose. The List and other odd printings start behind the ordinary ones.
+   sign, and the sets the user chose. And the **picture** (`mtg/art.ts`): 249 cards of the sets before
+   Exodus come in several within one set, often alike in all else (Homelands prints Aysen Bureaucrats
+   twice). The card's own pictures, never the whole catalog, are compared with the one in hand by a
+   64-bit hash; printings that share it stay level. The table (`public/data/mtg/art.json`, `npm run
+   art:mtg`) holds the cards with a printing before Exodus and more than one picture. The List and other odd printings start behind the ordinary ones.
 5. **Sure** only with a good title and a clear lead. What cannot be read is asked: Alpha/Beta,
    Unlimited/Revised, and promos that differ by a stamp on the picture (`printingTell`).
 

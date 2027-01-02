@@ -11,6 +11,7 @@ import { fitSingleCard, type RgbaImage } from '../grid';
 import { boundedDamerau, median, unionBox } from '../ocr-normalize';
 import { findOutlines, layFlat, OUTLINE_PAD, OUTLINE_WIDTH, quadMap, type Quad } from '../outline';
 import type { Box, CardPicture, RecognizedLine, ScanAlternative, ScanCandidate } from '../types';
+import { ART_PAD, ART_SAMPLE, pictureDistances, pictureOf, readPicture, type ArtTable } from './art';
 import { nameCard, NAMED_MIN, type MtgNameIndex, type NamedCard } from './names';
 import { printedSymbol, rankPrintings, readClues, type PrintingClues, type PrintingContext, type RankedPrinting } from './printing';
 import { buildSheet, linesByStrip, MTG_STRIPS } from './strips';
@@ -23,6 +24,8 @@ export interface ReaderData {
   /** The drawing of a set symbol, or undefined when it cannot be had. */
   symbol: (icon: string) => Promise<SymbolRaster | undefined>;
   cardById: ReadonlyMap<string, CatalogCard>;
+  /** The pictures of cards that come in several, or undefined when the table cannot be had. */
+  art?: ArtTable;
   /** Oracle ids of a set's cards. */
   cardsIn: (set: string) => Iterable<string>;
   rarity: PrintingContext['rarity'];
@@ -148,6 +151,20 @@ export async function readSymbols(pic: CardPicture, card: Box, typeY: number | u
   return inSlices(matchingSymbols(img, rasters, SYMBOL_CARD_PX), breath);
 }
 
+/** Which of the named card's pictures it shows: the printings with that one, and those with another. Nothing when all share one. */
+async function readArt(pic: CardPicture, places: readonly Box[], cards: readonly CatalogCard[], table: ArtTable): Promise<PrintingClues['art']> {
+  const pictures = new Map(cards.flatMap((c) => pictureOf(table, c.set, c.num) ?? []).map((p) => [p, 64]));
+  if (pictures.size < 2) return undefined;
+  for (const card of places) {
+    const region = { x: card.x - ART_PAD * card.w, y: card.y - ART_PAD * card.h, w: card.w * (1 + 2 * ART_PAD), h: card.h * (1 + 2 * ART_PAD) };
+    if (region.x < 0 || region.y < 0 || region.x + region.w > pic.w || region.y + region.h > pic.h) continue;
+    for (const [p, d] of pictureDistances(await pic.sample(region, ART_SAMPLE), pictures.keys(), table)) if (d < pictures.get(p)!) pictures.set(p, d);
+  }
+  const read = readPicture(pictures);
+  const having = (set: ReadonlySet<number>) => new Set(cards.filter((c) => set.has(pictureOf(table, c.set, c.num) ?? -1)).map((c) => c.id));
+  return read && { same: having(read.same), other: having(read.other) };
+}
+
 /** Width, px, of the card in the coordinates of a picture laid flat, and the margin around it. */
 const FLAT_W = 1000;
 const FLAT_PAD = 0.1;
@@ -243,10 +260,13 @@ export async function readMtgCard(pic: CardPicture, guide: Box, data: ReaderData
   const { card, typeY } = placeCard(best!.guide, names[0]?.line, best!.typed);
   // A name nobody would be offered is a guess, and with sets chosen mostly a basic land's: no symbols are compared for it.
   if (names[0] && names[0].score >= NAMED_MIN) {
-    const sets = data.printingsOf(names[0].oid).flatMap((c) => data.setById.get(c.set) ?? []);
+    const printings = data.printingsOf(names[0].oid);
+    const sets = printings.flatMap((c) => data.setById.get(c.set) ?? []);
     const icons = [...new Set(sets.map(printedSymbol).filter((i): i is string => !!i))];
     if (icons.length) clues.symbols = await readSymbols(view, card, typeY, icons, data.symbol, breath);
     clues.border = await readBorder(view, best!.guide);
+    await breath();
+    if (data.art) clues.art = await readArt(view, [best!.guide, card], printings, data.art);
   }
   const moved = (l: RecognizedLine): RecognizedLine => ({ ...l, bbox: back(l.bbox) });
   return {
@@ -307,7 +327,7 @@ export function toCandidate(reading: CardReading, data: ReaderData, sets: readon
     card: r.card,
     set: r.set,
     score: scoreOf(r),
-    evidence: [`same name, ${r.set.name}`, ...r.fits],
+    evidence: ['same name', ...r.fits],
   }));
   // Another card whose name fits about as well is a choice too, ahead of the long tail of printings.
   const rival = reading.names.find((n) => n.oid !== named.oid && n.score >= NAMED_MIN && n.score > named.score - 0.12);

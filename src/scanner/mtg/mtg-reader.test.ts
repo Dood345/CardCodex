@@ -17,6 +17,7 @@ const SETS = [
   set('3ed', 'Revised Edition', '1994-04-11'),
   set('4ed', 'Fourth Edition', '1995-04-01'),
   set('chr', 'Chronicles', '1995-07-01'),
+  set('hml', 'Homelands', '1995-10-01'),
   set('tmp', 'Tempest', '1997-10-14'),
   set('6ed', 'Classic Sixth Edition', '1999-04-21'),
   set('m10', 'Magic 2010', '2009-07-17'),
@@ -62,6 +63,15 @@ describe('Magic reader: which printing', () => {
   it('puts the sets the user chose first, unless the card prints another', () => {
     expect(first(elf, [], [], [], { prefer: new Set(['2ed']) })[0]).toBe('mtg:2ed-210');
     expect(first(elf, ['189/249', '© 2009 Wizards'], [], [], { prefer: new Set(['2ed']) }, [{ icon: 'm10', score: 0.9 }, { icon: '6ed', score: 0.4 }])[0]).toBe('mtg:m10-189');
+  });
+
+  it('goes by the picture where a set prints a card twice, alike in all else', () => {
+    const two = [card('hml', '3a', 'Aysen Bureaucrats', 'ab', { artist: 'Alan Rabinowitz' }), card('hml', '3b', 'Aysen Bureaucrats', 'ab', { artist: 'Alan Rabinowitz' })];
+    const clues = { ...readClues(lines('Illus. Alan Rabinowitz', '© 1995 Wizards of the Coast'), [], []), art: { same: new Set(['mtg:hml-3b']), other: new Set(['mtg:hml-3a']) } };
+    const ranked = rankPrintings(two, clues, { setById, rarity: printingRarity, tapWording: false });
+    expect(ranked.map((r) => r.card.id)).toEqual(['mtg:hml-3b', 'mtg:hml-3a']);
+    expect(ranked[0].fits).toContain('the same picture');
+    expect(ranked[0].score - ranked[1].score).toBeGreaterThan(3);
   });
 
   it('reads the ordinary number and code on a stamped promo, and offers it second', () => {

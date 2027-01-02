@@ -1,11 +1,13 @@
 /** What the Magic reader needs beside the catalog, from the app's own files: the rules text and the set symbols. */
 import { fetchDataJson } from '@/data/catalog';
+import { decodeArt, type ArtFile, type ArtTable } from '@/scanner/mtg/art';
 import type { RulesTextFile } from '@/scanner/mtg/names';
 import { SYMBOL_RASTER, symbolRaster, type SymbolRaster } from '@/scanner/mtg/symbol';
 import { setIconUrl, type CatalogSet } from '@/data/types';
 
 export interface MtgScanData {
   rules(): Promise<RulesTextFile>;
+  art(): Promise<ArtTable>;
   symbol(icon: string): Promise<SymbolRaster | undefined>;
 }
 
@@ -48,6 +50,7 @@ const drawn = new Map<string, Promise<SymbolRaster | undefined>>();
 /** From the files shipped with the app; each symbol is drawn once. */
 export const appScanData: MtgScanData = {
   rules: () => fetchDataJson<RulesTextFile & { builtAt?: string }>('mtg/text.json'),
+  art: async () => decodeArt(await fetchDataJson<ArtFile & { builtAt?: string }>('mtg/art.json')),
   symbol(icon) {
     let p = drawn.get(icon);
     if (!p) {

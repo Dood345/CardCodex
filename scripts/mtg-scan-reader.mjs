@@ -11,7 +11,9 @@ export async function setup({ load, catalog, root, read, recognize, sharp }) {
   const { cardOn, FIND_WIDTH } = await load('src/scanner/picture.ts');
   const { symbolRaster, SYMBOL_RASTER } = await load('src/scanner/mtg/symbol.ts');
   const rasters = new Map();
+  const { decodeArt } = await load('src/scanner/mtg/art.ts');
   const files = {
+    art: async () => decodeArt(JSON.parse(fs.readFileSync(path.join(root, 'public/data/mtg/art.json'), 'utf8'))),
     rules: async () => JSON.parse(fs.readFileSync(path.join(root, 'public/data/mtg/text.json'), 'utf8')),
     symbol(icon) {
       if (!rasters.has(icon)) {

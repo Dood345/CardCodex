@@ -327,6 +327,10 @@ export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanD
     if (ready) return ready;
     const data = (async () => {
       // In slices: together this is seconds of work on a phone, and the camera may be running.
+      const art = files.art().catch((e: unknown) => {
+        console.warn('[scanner] Magic pictures unavailable, telling printings apart by what they print alone:', e);
+        return undefined;
+      });
       const names = await inSlices(nameIndexSteps(catalog));
       try {
         await inSlices(rulesTextSteps(names, await files.rules()));
@@ -349,7 +353,7 @@ export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanD
       }
       await breath();
       for (const list of byOid.values()) list.sort((a, b) => printingRank(a) - printingRank(b) || (recency(a) < recency(b) ? 1 : recency(a) > recency(b) ? -1 : 0));
-      return { names, printingsOf: (oid: string) => byOid.get(oid) ?? [], setById, cardById, cardsIn: (set: string) => bySet.get(set) ?? [], symbol: (icon: string) => files.symbol(icon), rarity: printingRarity };
+      return { names, printingsOf: (oid: string) => byOid.get(oid) ?? [], setById, cardById, cardsIn: (set: string) => bySet.get(set) ?? [], symbol: (icon: string) => files.symbol(icon), rarity: printingRarity, art: await art };
     })();
     built.set(catalog, data);
     return data;
