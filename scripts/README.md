@@ -308,6 +308,11 @@ The sample holds few cards their set prints in several pictures (392 printings b
 lands). On 40 of those, blurred, shaded and up to 2.5 % off, the picture named the right one every time; of 20
 basic lands 16, the rest stayed undecided.
 
+Four real cards (Fallen Empires 8a, Fifth Edition 62, Homelands 3b, Stronghold 23), each photo shifted, softened
+and dimmed 15 ways as a phone's preview would be, ML Kit (2027-01-02): all 60 come first. Sure of it were 32, and
+49 since the year counts from June 1994, artists are known without their initials, and two clues that no other
+printing fits are enough. On the benchmark above "says sure" rose by 3 to 6 points, "sure and wrong" stayed at 1.
+
 The weakest group is the cards before April 1995 (5 of 20 first without the set), which print nothing that
 tells Alpha from Beta or Unlimited from Revised. These are scans made to look like photos; photos of real
 cards are still to come.

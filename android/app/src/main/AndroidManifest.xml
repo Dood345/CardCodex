@@ -71,6 +71,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Card scanner: live camera preview via getUserMedia in the WebView and ML Kit text recognition. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- The buzz when a card is snapped or added (navigator.vibrate does nothing without it). Granted without asking. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

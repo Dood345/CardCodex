@@ -34,7 +34,7 @@ import type { Catalog, CatalogCard, CatalogSet } from '@/data/types';
 import type { Box, RecognizedLine, ScanAlternative, ScanCandidate, ScanMatcher } from '@/scanner/types';
 import { breather, inSlices } from '@/scanner/breathe';
 import { nameIndexSteps, rulesTextSteps } from '@/scanner/mtg/names';
-import { printingRarity } from '@/scanner/mtg/printing';
+import { printingRarity, signatures } from '@/scanner/mtg/printing';
 import { readMtgCard, toCandidate, type ReaderData } from '@/scanner/mtg/reader';
 import { appScanData, type MtgScanData } from './scan-data';
 import { isListSet, listTwin } from './the-list';
@@ -118,8 +118,8 @@ export function cuesFor(card: CatalogCard, set: CatalogSet, cues: PrintingCues):
   const out: CueKind[] = [];
   if (cues.numbers.includes(card.num.toLowerCase())) out.push('number');
   if (cues.codes.includes(card.set)) out.push('code');
-  const artist = card.artist ? normalizeText(card.artist) : '';
-  if (artist.length >= MIN_ARTIST_CHARS && cues.texts.some((t) => t.includes(` ${artist} `))) out.push('artist');
+  const artists = card.artist ? signatures(card.artist).map(normalizeText).filter((a) => a.length >= MIN_ARTIST_CHARS) : [];
+  if (artists.some((a) => cues.texts.some((t) => t.includes(` ${a} `)))) out.push('artist');
   const date = set.releaseDate || '';
   if (cues.year !== undefined) {
     if (date.startsWith(String(cues.year))) out.push('year');

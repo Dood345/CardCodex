@@ -205,7 +205,7 @@ or a binder pocket) goes through `ScanMatcher.readCard` instead of `scanLines`:
 3. **Which card.** Fuzzy title, backed by the words of the rules text (`public/data/mtg/text.json`) and the
    type line. Broken titles are pieced together; rules text alone can name a card but is never "sure".
 4. **Which printing.** Only that card's printings are weighed (`rankPrintings`): number from June 1998,
-   set code from July 2014, symbol, year from April 1995, artist, border, "Tap to" against the tap
+   set code from July 2014, symbol, year from June 1994, artist, border, "Tap to" against the tap
    sign, and the sets the user chose. And the **picture** (`mtg/art.ts`): 249 cards of the sets before
    Exodus come in several within one set, often alike in all else (Homelands prints Aysen Bureaucrats
    twice). The card's own pictures, never the whole catalog, are compared with the one in hand by a

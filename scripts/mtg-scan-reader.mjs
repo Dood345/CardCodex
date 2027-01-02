@@ -34,7 +34,7 @@ export async function setup({ load, catalog, root, read, recognize, sharp }) {
 }
 
 /** A file as the reader's picture. */
-async function picture(ctx, file) {
+export async function picture(ctx, file) {
   const { sharp } = ctx;
   const m = await sharp(file).metadata();
   return {

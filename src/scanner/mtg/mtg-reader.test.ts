@@ -4,7 +4,7 @@ import type { RgbaImage } from '../grid';
 import type { RecognizedLine } from '../types';
 import { addRulesText, buildMtgNameIndex, joinTitle, NAMED_MIN, nameCard } from './names';
 import { readMtgCard, readTypes, toCandidate } from './reader';
-import { printingRarity, rankPrintings, readClues, stampedOf, type PrintingContext } from './printing';
+import { printingRarity, rankPrintings, readClues, signatures, stampedOf, standsAlone, type PrintingContext } from './printing';
 import { matchSymbols, symbolRaster } from './symbol';
 
 const line = (text: string, x = 10, y = 10, w = 200): RecognizedLine => ({ text, bbox: { x, y, w, h: 20 }, confidence: 0.9 });
@@ -25,6 +25,10 @@ const SETS = [
   set('neo', 'Kamigawa: Neon Dynasty', '2022-02-18'),
   set('pneo', 'Neon Dynasty Promos', '2022-02-18', 'neo'),
   set('leg', 'Legends', '1994-06-01'),
+  set('fem', 'Fallen Empires', '1994-11-01'),
+  set('ice', 'Ice Age', '1995-06-03'),
+  set('5ed', 'Fifth Edition', '1997-03-24'),
+  set('ath', 'Anthologies', '1998-11-01'),
 ];
 const setById = new Map(SETS.map((s) => [s.id, s]));
 const ctx: PrintingContext = { setById, rarity: printingRarity, tapWording: false };
@@ -72,6 +76,33 @@ describe('Magic reader: which printing', () => {
     expect(ranked.map((r) => r.card.id)).toEqual(['mtg:hml-3b', 'mtg:hml-3a']);
     expect(ranked[0].fits).toContain('the same picture');
     expect(ranked[0].score - ranked[1].score).toBeGreaterThan(3);
+  });
+
+  it('takes 1994 for a year cards print: Legends, Summer Magic, The Dark and Fallen Empires do', () => {
+    const javelineers = [card('ath', '7', 'Icatian Javelineers', 'ij', { artist: 'Edward P. Beard, Jr.' }), card('fem', '8a', 'Icatian Javelineers', 'ij', { artist: 'Melissa A. Benson' })];
+    const ranked = rankPrintings(javelineers, readClues(lines('Illus. Melissa Benson', '© 1994 Wizards of the Coast, Inc.'), [], []), ctx);
+    expect(ranked[0].card.id).toBe('mtg:fem-8a');
+    expect(ranked[0].fits).toEqual(['© 1994', 'artist Melissa A. Benson']);
+    expect(first(elf.filter((c) => c.set === '3ed').concat(card('leg', '1', 'Llanowar Elves', 'elf')), ['Illus. © 1994 Pete Venters'])[0]).toBe('mtg:leg-1');
+  });
+
+  it('knows an artist without the initials our data has', () => {
+    expect(signatures('Melissa A. Benson')).toEqual(['melissa a benson', 'melissa benson']);
+    expect(signatures('Edward P. Beard, Jr.')[1]).toBe('edward beard');
+    expect(signatures('Dan Frazier')).toEqual(['dan frazier']);
+    expect(signatures('M. W. Kaluta')).toHaveLength(1); // one word alone is found too easily
+  });
+
+  it('is sure by two clues that no other printing fits, or by the picture, and not by one clue', () => {
+    const bearer = [card('ice', '52', 'Shield Bearer', 'sb', { artist: 'Dan Frazier' }), card('5ed', '62', 'Shield Bearer', 'sb', { artist: 'Dan Frazier' })];
+    const rank = (clues: Partial<ReturnType<typeof readClues>>, ...bottom: string[]) => rankPrintings(bearer, { ...readClues(lines(...bottom), [], []), ...clues }, ctx);
+    const both = rank({ border: 'white' }, '© 1997 Wizards of the Coast');
+    expect(both[0].card.id).toBe('mtg:5ed-62');
+    expect(standsAlone(both[0], both)).toBe(true);
+    const year = rank({}, 'Illus. Dan Frazier', '© 1997 Wizards of the Coast');
+    expect(standsAlone(year[0], year)).toBe(false);
+    const picture = rank({ art: { same: new Set(['mtg:5ed-62']), other: new Set(['mtg:ice-52']) } });
+    expect(standsAlone(picture[0], picture)).toBe(true);
   });
 
   it('reads the ordinary number and code on a stamped promo, and offers it second', () => {
