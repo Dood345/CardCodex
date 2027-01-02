@@ -10,6 +10,7 @@
  */
 import type { CatalogCard, CatalogSet } from '../data/types';
 import { loadHashTable, mergeArtworkEvidence } from './artwork';
+import { canvasPicture } from './picture';
 import { refineCardBox } from './grid';
 import { matchPocket, samplePocketLuma, windowOf, type HashHit, type HashTable } from './hash';
 import type { TextRecognizer } from './recognizer';
@@ -461,6 +462,17 @@ export async function scanPage(
       let lines: RecognizedLine[] = [];
       let cands: ScanCandidate[] = [];
       try {
+        // A game with its own card reader (Magic) reads the pocket with it; what that cannot name goes the common way.
+        if (matcher.readCard) {
+          const k = crop.width / cardBox.w;
+          const box = cardBox === padded ? pocket.box : cardBox;
+          cands = await matcher.readCard(canvasPicture(crop, recognizer), { x: (box.x - cardBox.x) * k, y: (box.y - cardBox.y) * k, w: box.w * k, h: box.h * k });
+          if (cands.length) {
+            lineCount = Math.max(lineCount, 1);
+            perFrame.push(cands);
+            continue;
+          }
+        }
         lines = await recognizer.recognize(crop);
         cands = withArtwork(matcher.scanLines(lines));
         // The number line is what pins the printing: when the full read did

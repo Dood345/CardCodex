@@ -1,8 +1,7 @@
 /**
  * Magic: The Gathering profile. Set-first browsing (the Sets tab is the browse
  * tab), one catalog card per printing (set + collector number), the Oracle id
- * grouping the printings of one card, images from Scryfall's CDN. The scanner
- * is a minimal seam for now (./match.ts).
+ * grouping the printings of one card, images from Scryfall's CDN.
  */
 import { loadCatalog, type CatalogIndex } from '@/data/catalog';
 import { normalizeText } from '@/data/normalize';
@@ -141,7 +140,7 @@ export const mtg: GameProfile = {
     searchEmptyHint: 'Try a shorter name, a set code like BLB, or a set code and collector number like LEA 161.',
     searchFindHint: 'Search by card name, type line, set, set code, collector number or artist.',
     scanIntro:
-      'Point the camera at one card. Magic scanning is basic for now: CardCodex reads the card name and the set code and collector number at the bottom-left. Older cards print neither, so there it goes by the artist and the copyright line, and asks which printing you have when those cannot tell either, or when the card was also reprinted on The List.',
+      'Point the camera at one card. Live reads only the name and the small print at the bottom. Snap a photo does more: it also compares the set symbol, the border and the wording, which is what tells the printings of an older card apart.',
     scanHint: 'Hold one card inside the frame. The name at the top-left and the small print at the bottom (set code and number, or the artist and copyright line on older cards) must be sharp.',
     scanPhotoHint: 'Fill the frame with one card, keep it flat and well lit, and make sure the name and the small print at the bottom are sharp.',
     tourWelcome:
@@ -151,7 +150,7 @@ export const mtg: GameProfile = {
       'Your binders: every set by year with a completion bar. Inside a set, turn on Quick add and each tap on a card adds one copy.',
     tourSearch:
       'Find any printing by name, type line, set, set code, collector number like LEA 161, or artist. Filters narrow by owned, card type, color, rarity and year.',
-    tourScan: 'Point the camera at a card: the name, set code and collector number identify it, and you pick the printing where an older card prints neither. Magic scanning is basic for now.',
+    tourScan: 'Point the camera at a card: the name, set code and collector number identify it, and on older cards the set symbol, the copyright year and the border. Say which sets you are scanning and it looks there first.',
     credits:
       'Built from Scryfall bulk data. Card images and set symbol drawings from Scryfall; card images, set symbols and data © Wizards of the Coast. CardCodex is not produced by or endorsed by Scryfall.',
     disclaimer:
@@ -159,6 +158,10 @@ export const mtg: GameProfile = {
   },
   deckRules: MTG_DECK_RULES,
   deckRuleSets: MTG_RULE_SETS,
-  // The scanner's seam: a name + collector-number matcher until the real one exists (see ./match.ts).
+  scanSets: {
+    why: 'Optional. The scanner looks in the sets you choose first, and still finds a card from any other. It helps most with the early core sets, which print no set symbol.',
+    first: ['lea', 'leb', '2ed', '3ed', '4ed', '5ed'],
+    firstLabel: 'No set symbol on the card',
+  },
   createMatcher: (index) => createMtgMatcher(index.catalog),
 };

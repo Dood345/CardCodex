@@ -114,6 +114,14 @@ export interface GameProfile {
   deckRules: DeckRules;
   /** Every way the game's decks are built, default first, when there is more than one (Magic: 60 cards, Commander). A deck names its set in `Deck.rules`. */
   deckRuleSets?: readonly DeckRuleSet[];
+  /** Offered where printings of a card can look alike: the user says which sets the cards to scan are from (src/pages/scan/SetPicker.tsx). */
+  scanSets?: {
+    /** Why it is asked, above the list. */
+    why: string;
+    /** Sets listed first, the ones a scan can tell apart least, and their heading. */
+    first: readonly string[];
+    firstLabel: string;
+  };
   /** The OCR-lines → card candidates matcher for this game's catalog. */
   createMatcher(index: CatalogIndex): ScanMatcher;
 }

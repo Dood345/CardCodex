@@ -263,4 +263,66 @@ export default [
       assert.equal(await page.run(overflowsSideways), false, 'the card page fits the phone width');
     },
   },
+  {
+    name: 'Magic scan: the sets to scan from are chosen before scanning, kept, and come first; a photo is read strip by strip',
+    async run({ page, base }) {
+      await openApp(page, base, 'mtg', '#/scan');
+      const label = () => document.querySelector('[data-scan-sets]')?.textContent.trim();
+      assert.equal(await page.waitFor(label, { what: 'the button for the sets' }), 'Set: Any set ▾');
+      await page.run(() => document.querySelector('[data-scan-sets]').click());
+      const first = await page.waitFor(() => { const r = [...document.querySelectorAll('.sheet [data-scan-set]')]; return r.length > 6 && r.slice(0, 6).map((e) => e.dataset.scanSet); }, { what: 'the list of sets' });
+      assert.deepEqual(first, ['lea', 'leb', '2ed', '3ed', '4ed', '5ed'], 'the sets without a symbol are on top');
+      assert.equal(await page.run(() => document.querySelector('.sheet').scrollWidth > document.querySelector('.sheet').clientWidth), false, 'the sheet fits the phone width');
+      await page.run(() => {
+        const input = document.querySelector('.sheet .search-input');
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'unlimited');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await page.waitFor(() => { const r = [...document.querySelectorAll('.sheet [data-scan-set]')]; return r.length > 0 && r.length < 4 && r.some((e) => e.dataset.scanSet === '2ed'); }, { what: 'the sets called unlimited' });
+      await page.run(() => document.querySelector('.sheet [data-scan-set="2ed"]').click());
+      await page.waitFor(() => document.querySelector('.sheet [data-scan-set="2ed"]').getAttribute('aria-checked') === 'true', { what: 'Unlimited to be ticked' });
+      await page.run(() => [...document.querySelectorAll('.sheet button')].find((b) => b.textContent.trim() === 'Done').click());
+      assert.equal(await page.waitFor(label, { what: 'the button for the sets' }), 'Set: Unlimited Edition ▾');
+      await openApp(page, base, 'mtg', '#/scan');
+      assert.equal(await page.waitFor(label, { what: 'the button after a restart' }), 'Set: Unlimited Edition ▾', 'the choice is kept');
+
+      // A drawn card (no camera, a text engine that says what each strip holds), through the reader the app uses on photos.
+      const read = (sets) =>
+        page.run(async (chosen) => {
+          const { loadCatalog } = await import('/src/data/catalog.ts');
+          const { mtg } = await import('/src/games/mtg/index.tsx');
+          const { canvasPicture } = await import('/src/scanner/picture.ts');
+          const { buildSheet, MTG_STRIPS } = await import('/src/scanner/mtg/strips.ts');
+          const card = document.createElement('canvas');
+          card.width = 1000;
+          card.height = 1397;
+          const g = card.getContext('2d');
+          g.fillStyle = '#f4f4ef';
+          g.fillRect(0, 0, 1000, 1397);
+          g.fillStyle = '#b9a98a';
+          g.fillRect(45, 45, 910, 1307);
+          const guide = { x: 0, y: 0, w: 1000, h: 1397 };
+          const say = { title: 'Wall of Swords', type: 'Summon Wall', text: 'Flying', bottom: 'Illus. © Mark Tedin' };
+          // The engine answers in the sheet's own pixels: one line in the middle of each strip.
+          const plain = canvasPicture(card, { recognize: async () => [] });
+          const { parts } = await buildSheet(MTG_STRIPS, guide, plain, (r, w) => plain.sample(r, w));
+          const lines = parts.map((p) => ({ text: say[p.id], bbox: { x: 60, y: p.y + p.h / 2 - 20, w: 500, h: 40 }, confidence: 0.9 }));
+          let sheets = 0;
+          const picture = canvasPicture(card, { engine: 'test', recognize: async (c) => (sheets++, c.width > 0 ? lines : []) });
+          const matcher = mtg.createMatcher(await loadCatalog('mtg'));
+          matcher.chooseSets(chosen);
+          const [hit] = await matcher.readCard(picture, guide);
+          return { id: hit?.card.id, sheets, name: hit?.card.name, others: hit?.alternatives.slice(0, 3).map((a) => a.card.id), evidence: hit?.evidence };
+        }, sets);
+      const any = await read([]);
+      assert.equal(any.name, 'Wall of Swords');
+      assert.equal(any.sheets, 1, 'the text engine runs once');
+      assert.equal(any.id, 'mtg:3ed-43', `Revised, the common one of those that read alike: ${JSON.stringify(any)}`);
+      assert.equal((await read(['2ed'])).id, 'mtg:2ed-43');
+
+      // Another game asks for no set.
+      await openApp(page, base, 'pokemon', '#/scan');
+      assert.equal(await page.run(() => !!document.querySelector('[data-scan-sets]')), false);
+    },
+  },
 ];

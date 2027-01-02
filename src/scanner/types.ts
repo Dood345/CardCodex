@@ -7,6 +7,7 @@
  * the on-screen `<video>` with `coverTransform` (camera.ts).
  */
 import type { CatalogCard, CatalogSet } from '../data/types';
+import type { RgbaImage } from './grid';
 
 /** Axis-aligned rectangle in source-frame pixels. */
 export interface Box {
@@ -109,6 +110,15 @@ export interface FrameObservations {
   dexes: DexObservation[];
 }
 
+/** A still as a game's own reader sees it: pixels of a region, and the text of a picture it puts together. */
+export interface CardPicture {
+  w: number;
+  h: number;
+  /** A region of the picture, `width` px wide. */
+  sample(region: Box, width: number): RgbaImage | Promise<RgbaImage>;
+  recognize(img: RgbaImage): Promise<RecognizedLine[]>;
+}
+
 /**
  * A game's matcher: OCR lines of one frame → one candidate per physical card.
  * Built once per loaded catalog by the game profile (src/games); the camera
@@ -130,6 +140,13 @@ export interface ScanMatcher {
    * stands for all of them (`expandArtworkHits`, page.ts). Unknown id: [].
    */
   artworkCards?(hashId: string): string[];
+  /**
+   * Reads the one card that fills `guide` on a still by the game's own method, in place of `scanLines` over
+   * the whole picture (Magic: src/scanner/mtg/reader.ts). Empty when it names no card.
+   */
+  readCard?(picture: CardPicture, guide: Box): Promise<ScanCandidate[]>;
+  /** The sets the user said the cards are from (none: any): their printings come first in every read that follows. */
+  chooseSets?(ids: readonly string[]): void;
 }
 
 /** One ranked alternative for a detected card (for tap-to-correct). */

@@ -15,6 +15,8 @@ import {
   coverTransform,
   getRecognizer,
   loadHashTable,
+  canvasPicture,
+  findCard,
   chipAnchor,
   mapBox,
   useCardScanner,
@@ -37,6 +39,7 @@ import { CameraIcon, CheckIcon, CloseIcon, MinusIcon, PlusIcon } from '@/ui/icon
 import { useBackHandler } from '@/ui/back';
 import { href } from '@/ui/router';
 import { PageScan, openPagePhoto } from './scan/PageScan';
+import { SetPicker, useScanSets } from './scan/SetPicker';
 import { SessionBar, SessionList, SessionSheet } from './scan/SessionSheet';
 import { SnapScan, cropToGuide, type SnapCapture } from './scan/SnapScan';
 import {
@@ -117,9 +120,12 @@ export default function ScanPage() {
   useEffect(() => () => window.clearTimeout(lastTimer.current), []);
   const fileRef = useRef<HTMLInputElement>(null);
   const [viewRef, viewSize] = useViewSize();
+  const cardAspect = game.cardMm.w / game.cardMm.h;
 
   // Built once per catalog (~21k Pokémon cards / 38k Yu-Gi-Oh! printings → ~100 ms).
   const matcher: ScanMatcher = useMemo(() => game.createMatcher(index), [game, index]);
+  const [scanSets] = useScanSets();
+  useEffect(() => matcher.chooseSets?.(scanSets), [matcher, scanSets]);
   const recognizer = recognizerFor(settings);
   // The artwork table for stills (the live hook loads the same cached promise for itself).
   const [table, setTable] = useState<HashTable | null>(null);
@@ -308,7 +314,15 @@ export default function ScanPage() {
     async (canvas: HTMLCanvasElement, url: string, source: 'photo' | 'file', guide?: Box) => {
       const started = performance.now();
       try {
-        const lines = await (recognizer ?? getRecognizer()).recognize(canvas);
+        const engine = recognizer ?? getRecognizer();
+        // A game with its own card reader (Magic) reads the strips of the card; what that cannot name goes the common way.
+        const read = (await matcher.readCard?.(canvasPicture(canvas, engine), guide ?? findCard(canvas, cardAspect))) ?? [];
+        if (read.length) {
+          if (getScanSession().still?.url !== url) return;
+          patchScanSession({ still: { url, w: canvas.width, h: canvas.height, results: read, busy: false, ms: performance.now() - started, source } });
+          return;
+        }
+        const lines = await engine.recognize(canvas);
         let results = matcher.scanLines(lines);
         const lookup = matcher.lookup?.bind(matcher);
         if (table && lookup) {
@@ -336,7 +350,7 @@ export default function ScanPage() {
         if (s && s.url === url) patchScanSession({ still: { ...s, busy: false, error: e instanceof Error ? e.message : String(e) } });
       }
     },
-    [recognizer, matcher, table, energyRefs],
+    [recognizer, matcher, table, energyRefs, cardAspect],
   );
 
   /** A picture from the camera app or the gallery. */
@@ -466,7 +480,7 @@ export default function ScanPage() {
     return (
       <>
         <SnapScan
-          cardAspect={game.cardMm.w / game.cardMm.h}
+          cardAspect={cardAspect}
           Icon={game.Icon}
           onCaptured={(cap) => void scanSnap(cap)}
           onFile={() => fileRef.current?.click()}
@@ -474,6 +488,7 @@ export default function ScanPage() {
           overlay={lastAddedBar}
         >
           {modeToggle}
+          <SetPicker />
           {added.length > 0 && <SessionBar added={added} onOpen={() => setSessionOpen(true)} />}
         </SnapScan>
         {fileInput}
@@ -516,6 +531,7 @@ export default function ScanPage() {
             </>
           )}
           <p>Everything runs on this device; no images are uploaded.</p>
+          <SetPicker />
           <div className="btn-row" style={{ justifyContent: 'center' }}>
             <button type="button" className="btn primary" onClick={() => setArmed(true)}>
               <CameraIcon size={18} /> Start camera
@@ -644,6 +660,7 @@ export default function ScanPage() {
 
       <div className="scan-bottom">
         {!still && modeToggle}
+        {!still && <SetPicker />}
         {still?.source === 'photo' && !still.busy && (
           <div className="btn-row">
             <button type="button" className="btn ghost" onClick={closeStill}>

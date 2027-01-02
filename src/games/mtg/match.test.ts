@@ -142,10 +142,10 @@ describe('Magic scan: which printing of a name', () => {
 
 describe('Magic printings that look alike', () => {
   it('says how each early core set is told apart, and nothing for a set that prints its own code', () => {
-    for (const id of MTG_LOOK_ALIKE_SETS) expect(mtgPrintingTell({ set: id }), id).toMatch(/border|corners|Revised/);
-    expect(mtgPrintingTell({ set: '2ed' })).toMatch(/deep colours.*bevelled/);
-    expect(mtgPrintingTell({ set: '3ed' })).toMatch(/pale colours.*flat frame/);
-    expect(mtgPrintingTell({ set: 'm14' })).toBeUndefined();
+    for (const id of MTG_LOOK_ALIKE_SETS) expect(mtgPrintingTell({ set: id, num: '1' }), id).toMatch(/border|corners|Revised/);
+    expect(mtgPrintingTell({ set: '2ed', num: '1' })).toMatch(/deep colours.*bevelled/);
+    expect(mtgPrintingTell({ set: '3ed', num: '1' })).toMatch(/pale colours.*flat frame/);
+    expect(mtgPrintingTell({ set: 'm14', num: '1' })).toBeUndefined();
     const revised = index.cardsById.get('mtg:3ed-43')!;
     expect(mtg.printingTell?.(revised, index.setsById.get('3ed')!)).toBe(mtgPrintingTell(revised));
     // The card page says it too.

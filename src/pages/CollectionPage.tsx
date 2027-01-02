@@ -3,6 +3,7 @@ import { useCatalog, useGame } from '@/app/context';
 import { formatCardNumber } from '@/data/catalog';
 import { computeStats, useCollection } from '@/data/collection';
 import { collectionValue, formatAsOf, usePrices } from '@/data/prices';
+import { groupByRarity } from '@/data/rarity';
 import { sortByValue } from '@/data/sorting';
 import { formatCents } from '@/prices/format';
 import { CardGrid, CardTile, Chip, EmptyState, SetBadge, TopBar } from '@/ui/components';
@@ -15,9 +16,9 @@ import { groupBySet, pocketsOf, type PageSize } from './collection/binder-pages'
 import { DecksTab } from './collection/DecksTab';
 
 type Tab = 'owned' | 'wanted' | 'decks';
-type View = 'sets' | 'binder' | 'value';
+type View = 'sets' | 'binder' | 'rarity' | 'value';
 
-/** How many cards the "Value" view lists at first, and adds with each "Show more". */
+/** How many cards the "Value" view and each rarity list at first, and add with each "Show more". */
 const VALUE_PAGE = 120;
 
 export default function CollectionPage() {
@@ -30,6 +31,7 @@ export default function CollectionPage() {
   // The value view needs prices: without them (turned off, not downloaded yet) the sets are shown.
   const view: View = storedView === 'value' && !prices ? 'sets' : storedView;
   const [valueShown, setValueShown] = useState(VALUE_PAGE);
+  const [rarityShown, setRarityShown] = useState<Record<string, number>>({});
   const [perPage, setPerPage] = useSticky<PageSize>(`${game.id}:binder:perPage`, 9);
   const [open, setOpen] = useSticky<Set<string>>(`${game.id}:collection:open`, () => new Set());
 
@@ -40,6 +42,12 @@ export default function CollectionPage() {
 
   // The binder holds the same cards in the same order, set by set.
   const pockets = useMemo(() => pocketsOf(groups), [groups]);
+
+  // Every card under its rarity, rarest first; within one, set by set as above.
+  const rarities = useMemo(
+    () => (view === 'rarity' ? groupByRarity(game.id, groups.flatMap((g) => g.cards.map((card) => ({ card, set: g.set }))), (p) => p.card) : []),
+    [view, game.id, groups],
+  );
 
   // What the owned copies come to, and for the wishlist what one copy of each card would cost.
   const worth = useMemo(() => {
@@ -103,6 +111,9 @@ export default function CollectionPage() {
               <Chip active={view === 'binder'} onClick={() => setView('binder')}>
                 Binder
               </Chip>
+              <Chip active={view === 'rarity'} onClick={() => setView('rarity')}>
+                Rarity
+              </Chip>
               {prices && (
                 <Chip active={view === 'value'} onClick={() => setView('value')}>
                   Value
@@ -136,6 +147,33 @@ export default function CollectionPage() {
         />
       ) : view === 'binder' ? (
         <Binder pockets={pockets} collection={collection} storageKey={`${game.id}:${tab}`} perPage={perPage} onPerPage={setPerPage} />
+      ) : view === 'rarity' ? (
+        rarities.map((g) => {
+          const shown = rarityShown[g.name] ?? VALUE_PAGE;
+          const copies = g.items.reduce((n, p) => n + (collection.get(p.card.id)?.qty ?? 0), 0);
+          return (
+            <section key={g.name} className="collection-group" data-rarity={g.name}>
+              <h2 className="rarity-title">
+                {g.name}{' '}
+                <span className="group-meta">
+                  {g.items.length.toLocaleString()} {tab === 'owned' ? `unique · ${copies.toLocaleString()} ${copies === 1 ? 'card' : 'cards'}` : 'wanted'}
+                </span>
+              </h2>
+              <CardGrid>
+                {g.items.slice(0, shown).map(({ card, set }) => (
+                  <CardTile key={card.id} card={card} set={set} entry={collection.get(card.id)} sub={`${set.abbr || set.name} · ${formatCardNumber(card, set)}`} />
+                ))}
+              </CardGrid>
+              {g.items.length > shown && (
+                <div className="btn-row value-more-row">
+                  <button type="button" className="btn" onClick={() => setRarityShown((m) => ({ ...m, [g.name]: shown + VALUE_PAGE }))}>
+                    Show more ({(g.items.length - shown).toLocaleString()} left)
+                  </button>
+                </div>
+              )}
+            </section>
+          );
+        })
       ) : view === 'value' && worth && prices ? (
         <section className="collection-group">
           <p className="hint value-note">

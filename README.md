@@ -26,16 +26,16 @@ with Capacitor. Your collection lives only on your device.
   name with its owned count, letters on the quick scroll, and a tap opens every printing of that
   name with the same collected/missing filter.
 - **Sets (binder view)** – every series and set from Base Set to the current releases, with set
-  symbols, logos (both shipped with the app, so they show at once and offline) and completion bars. Open a set to see its cards in number order, A–Z or with the
-  ones you own most copies of first; cards you don't own are dimmed. **Quick add** mode turns every tile into a one-tap "+1" for fast inventory entry.
+  symbols, logos (both shipped with the app, so they show at once and offline) and completion bars. Open a set to see its cards in number order, A–Z, by
+  rarity (rarest first, under a heading each) or with the ones you own most copies of first; cards you don't own are dimmed. **Quick add** mode turns every tile into a one-tap "+1" for fast inventory entry.
 - **Search** – instant search across ~21k cards by name, set name, set code (`SVI`, `PAL`) or
   printed number (`057/198`), with filters for owned/missing/wanted, kind, energy type, rarity and
   series. Species matches appear as shortcuts to the Pokédex.
 - **Card page** – large art, set, number, rarity, energy type, HP, stage, linked Pokédex entries,
   per-card copy count with optional variant breakdown (normal / holo / reverse / other), wishlist
   flag, free-text note, and every other printing of the same card.
-- **Collection** – totals (cards, unique, value, species, sets, wanted), owned cards grouped by set, and a
-  wishlist tab. Export / import a JSON backup of your cards and decks from Settings (on Android the
+- **Collection** – totals (cards, unique, value, species, sets, wanted), owned cards grouped by set or by
+  rarity, and a wishlist tab. Export / import a JSON backup of your cards and decks from Settings (on Android the
   export lands in the Downloads folder).
 - **Card values** – an estimate of what a card sells for, in all three games: on the card's page
   (one price per finish: normal, holofoil, reverse holo, foil, a Yu-Gi-Oh! rarity or first edition),
@@ -215,6 +215,14 @@ What comes next (Pokémon starter decks, the Magic scanner) is in [ROADMAP.md](R
   page). A printing Scryfall has no picture of shows a drawn placeholder. Only cards that exist
   solely in Magic Online or Arena are left out. The extras never enter a recommended deck, and a
   token or an art card that shares a card's name never stands in for it.
+- **Scanning goes by what a card prints, not by its picture**, because most printings share theirs
+  with another. A photo is read strip by strip (title, type line, rules text, bottom line), which
+  names the card; then its own printings are told apart by collector number, set code, set symbol,
+  copyright year, artist, border colour, and "Tap to…" against the tap sign. Where those leave a
+  choice the app asks and says what to look for. **Set: Any set** on the Scan tab lets you say which
+  sets the cards are from: the scanner looks there first, which settles the early core sets
+  (Unlimited, Revised…) that print no symbol. A copy from The List is never the first guess. The
+  Live mode reads only the name and the bottom line; *Snap a photo* does all of it.
 - **Card facts**: type line, mana cost, mana value, color, power/toughness, loyalty or defense,
   rarity, artist and the number of printings. Search understands names (either face of a
   double-faced card), type lines (`goblin`, `equipment`), set names, set codes with collector numbers

@@ -32,6 +32,8 @@ export interface Settings {
   scanMode: 'cards' | 'page';
   /** Single-card mode: 'snap' takes one photo and lists the matches; 'live' reads cards as they are held up. */
   cardMode: 'snap' | 'live';
+  /** Per game, the sets the user is scanning cards from (src/pages/scan/SetPicker.tsx); none for any. */
+  scanSets: Partial<Record<GameId, readonly string[]>>;
   /** Binder page layout id (see PAGE_LAYOUTS in src/scanner/page.ts). */
   pageLayout: string;
   /**
@@ -73,6 +75,7 @@ const DEFAULTS: Settings = {
   scanEngine: 'auto',
   scanMode: 'cards',
   cardMode: 'snap',
+  scanSets: {},
   pageLayout: '3x3',
   pageFrames: {},
   autoCapture: true,
