@@ -30,3 +30,4 @@ export { adviseCapture, sharpness, wantedCardPx, type CaptureAdvice, type Guidan
 export { updateTracks, type Track } from './tracker';
 export { useCardScanner, type UseCardScannerOptions, type CardScanner, type ScannerStatus } from './useCardScanner';
 export { isMlkitAvailable } from './mlkit';
+export { canvasPicture, findCard } from './picture';

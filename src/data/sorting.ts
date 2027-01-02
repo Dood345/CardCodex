@@ -41,8 +41,8 @@ export function sortCards(cards: readonly CatalogCard[], sort: ListSort, collect
   );
 }
 
-/** The orders of a set's cards: the list orders, and dearest first. */
-export type CardSort = ListSort | 'value';
+/** The orders of a set's cards: the list orders, dearest first, and by rarity (./rarity.ts). */
+export type CardSort = ListSort | 'value' | 'rarity';
 
 /** Most valuable first; cards without a price last, in the order they came. */
 export function sortByValue<T>(items: readonly T[], valueOf: (item: T) => number | undefined): T[] {
@@ -54,6 +54,7 @@ export function sortByValue<T>(items: readonly T[], valueOf: (item: T) => number
 
 /** A stored set sort that is still one of the choices; "value" only while there are prices to sort by. */
 export function asCardSort(value: unknown, hasPrices: boolean): CardSort {
+  if (value === 'rarity') return 'rarity';
   return value === 'value' && hasPrices ? 'value' : asListSort(value);
 }
 

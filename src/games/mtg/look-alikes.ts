@@ -9,7 +9,7 @@
  * Sources: Wizards of the Coast's own set histories and the long-standing collector guides agree on
  * these marks; each line names only what can be seen on the card in hand.
  */
-import type { CatalogCard } from '@/data/types';
+import type { CatalogCard, CatalogSet } from '@/data/types';
 
 /** How a printing of one of these sets is recognised, by set id. A few words: they sit under a card's name in a list. */
 const TELLS: Record<string, string> = {
@@ -28,8 +28,19 @@ const TELLS: Record<string, string> = {
 };
 
 /** How this printing is told from the look-alike printings of its card, or undefined for a printing that says what it is. */
-export function mtgPrintingTell(card: Pick<CatalogCard, 'set'>): string | undefined {
-  return TELLS[card.set];
+export function mtgPrintingTell(card: Pick<CatalogCard, 'set' | 'num'>, set?: Pick<CatalogSet, 'releaseDate'>): string | undefined {
+  return TELLS[card.set] ?? stampTell(card, set);
+}
+
+/** The first set whose promo pack cards are the numbers ending in "p" (Core Set 2020); before it the letter meant other things. */
+const PROMO_PACKS_FROM = '2019-07-12';
+
+/** Promos that print the ordinary card's number, code and symbol, and differ by what is stamped on the picture ("PNEO 255s"). */
+function stampTell(card: Pick<CatalogCard, 'set' | 'num'>, set?: Pick<CatalogSet, 'releaseDate'>): string | undefined {
+  if (card.set.length < 4 || card.set[0] !== 'p') return undefined;
+  if (/^\d+s$/.test(card.num)) return 'Prerelease card: a date or year stamped on the picture';
+  if (/^\d+p$/.test(card.num) && (set?.releaseDate ?? '') >= PROMO_PACKS_FROM) return 'Promo pack card: a small planeswalker symbol stamped on the picture';
+  return undefined;
 }
 
 /** The sets whose printings carry a tell (tests). */

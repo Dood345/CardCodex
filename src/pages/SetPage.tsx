@@ -4,9 +4,10 @@ import { useSettings } from '@/app/settings';
 import { adjustQty, useCollection, progressOf } from '@/data/collection';
 import { formatCardNumber } from '@/data/catalog';
 import { usePrices } from '@/data/prices';
+import { groupByRarity } from '@/data/rarity';
 import { asCardSort, sortByValue, sortCards, type CardSort } from '@/data/sorting';
 import { formatCents } from '@/prices/format';
-import { setLogoUrl } from '@/data/types';
+import { setLogoUrl, type CatalogCard } from '@/data/types';
 import { CardGrid, CardTile, Chip, EmptyState, Img, ProgressBar, SetBadge, Toast, TopBar, useToast } from '@/ui/components';
 import { celebrateAdd } from '@/ui/fx';
 import { navigate } from '@/ui/router';
@@ -48,9 +49,30 @@ export default function SetPage({ id }: { id: string }) {
     if (filter === 'wanted') return !!e?.wanted;
     return true;
   });
-  const visible = sort === 'value' && prices ? sortByValue(filtered, (c) => prices.each(c.id)) : sortCards(filtered, sort === 'value' ? 'natural' : sort, collection);
+  const visible = sort === 'value' && prices ? sortByValue(filtered, (c) => prices.each(c.id)) : sortCards(filtered, sort === 'value' || sort === 'rarity' ? 'natural' : sort, collection);
+  const byRarity = sort === 'rarity' ? groupByRarity(game.id, visible, (c) => c) : null;
   const logo = setLogoUrl(set);
   const note = game.setNote?.(set);
+  const tile = (c: CatalogCard) => (
+    <CardTile
+      key={c.id}
+      card={c}
+      set={set}
+      entry={collection.get(c.id)}
+      dim={settings.dimMissing}
+      sub={sort === 'value' && prices ? `${formatCardNumber(c, set)} · ${priceText(prices.each(c.id))}` : undefined}
+      onClick={
+        quickAdd
+          ? () => {
+              const before = collection.get(c.id)?.qty ?? 0;
+              const art = document.querySelector(`.card-tile[data-card="${CSS.escape(c.id)}"] .card-art`);
+              void adjustQty(c.id, 1).then(() => celebrateAdd(index, c, before, art));
+              showToast(`+1 ${c.name}`);
+            }
+          : () => navigate(`/card/${c.id}`)
+      }
+    />
+  );
 
   return (
     <>
@@ -88,6 +110,9 @@ export default function SetPage({ id }: { id: string }) {
           <Chip active={sort === 'owned'} onClick={() => setSort('owned')}>
             Most owned
           </Chip>
+          <Chip active={sort === 'rarity'} onClick={() => setSort('rarity')}>
+            Rarity
+          </Chip>
           {prices && (
             <Chip active={sort === 'value'} onClick={() => setSort('value')}>
               Value
@@ -100,28 +125,18 @@ export default function SetPage({ id }: { id: string }) {
         </div>
       </TopBar>
       {visible.length ? (
-        <CardGrid>
-          {visible.map((c) => (
-            <CardTile
-              key={c.id}
-              card={c}
-              set={set}
-              entry={collection.get(c.id)}
-              dim={settings.dimMissing}
-              sub={sort === 'value' && prices ? `${formatCardNumber(c, set)} · ${priceText(prices.each(c.id))}` : undefined}
-              onClick={
-                quickAdd
-                  ? () => {
-                      const before = collection.get(c.id)?.qty ?? 0;
-                      const tile = document.querySelector(`.card-tile[data-card="${CSS.escape(c.id)}"] .card-art`);
-                      void adjustQty(c.id, 1).then(() => celebrateAdd(index, c, before, tile));
-                      showToast(`+1 ${c.name}`);
-                    }
-                  : () => navigate(`/card/${c.id}`)
-              }
-            />
-          ))}
-        </CardGrid>
+        byRarity ? (
+          byRarity.map((g) => (
+            <section key={g.name} className="collection-group" data-rarity={g.name}>
+              <h2 className="rarity-title">
+                {g.name} <span className="group-meta">{g.items.length}</span>
+              </h2>
+              <CardGrid>{g.items.map(tile)}</CardGrid>
+            </section>
+          ))
+        ) : (
+          <CardGrid>{visible.map(tile)}</CardGrid>
+        )
       ) : (
         <EmptyState title="No cards match this filter" />
       )}

@@ -1091,6 +1091,13 @@ img.img-hidden {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.rarity-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 12px 14px 4px;
+  font-size: 15px;
+}
 .group-meta {
   font-size: 12px;
   color: var(--fg-muted);
@@ -1776,6 +1783,22 @@ img.img-hidden {
 .segmented.small button {
   padding: 6px 12px;
   font-size: 13px;
+}
+/* The list of sets is long: the way out of it stays in view. */
+.set-picker .sheet-actions {
+  position: sticky;
+  /* Over the sheet's own bottom padding, so no row shows below the buttons. */
+  bottom: calc(-16px - var(--safe-b));
+  margin-bottom: calc(-16px - var(--safe-b));
+  padding: 10px 0 calc(16px + var(--safe-b));
+  background: var(--bg-elev);
+}
+.chip.scan-sets {
+  align-self: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .scan-submode {
   display: flex;

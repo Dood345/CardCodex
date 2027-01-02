@@ -13,6 +13,9 @@ device except the one-time Tesseract language-model download (see Engines).
 | `match.ts` | Pokémon: `buildScanIndex`, `matchObservations`, `scanLines`, `printingsOf`, `findNames`, `createPokemonMatcher` (pure) |
 | `parse.ts` / `ocr-normalize.ts` | OCR-noise-tolerant parsing of number / set code / HP / name / Pokédex line (pure) |
 | `ygo/parse.ts` / `ygo/match.ts` | Yu-Gi-Oh!: passcode / set code / ATK-DEF / type line parsing and `createYgoMatcher` (pure) |
+| `mtg/reader.ts` | Magic: reads one card from a still (`readMtgCard`) and turns the reading into a candidate (`toCandidate`); see "Magic" below |
+| `mtg/strips.ts` / `mtg/names.ts` / `mtg/symbol.ts` / `mtg/printing.ts` | its parts: the strips put on one sheet for the OCR engine, the card from title and rules text, the set symbol against the shipped drawings, the printing from every clue (pure) |
+| `picture.ts` | a canvas as the `CardPicture` such a reader works on, and the card's outline on a photo taken without a guide (`findCard`) |
 | `page.ts` | binder-page geometry and per-pocket scanning (any game's matcher) |
 | `grid.ts` | finds the card grid in a frame (colour edge profiles, pitch by autocorrelation, phase/width search), `perspectiveCheck` (pure) |
 | `guidance.ts` | binder-page capture guidance: `sharpness`, `measureGuidance`, `adviseCapture` ("Move closer", "Flatten the phone", "More light", "Hold still") |
@@ -184,6 +187,26 @@ painted on (the renders are replicas without them): at 813 px wide the passcode 
 identified (`?`, printings as alternatives), the stylised serif name and ATK/DEF were not; at 1600 px
 ATK/DEF and the type line were also read (0.85). Stills narrower than 1200 px are therefore upscaled
 to 1600 px before OCR (`fileToCanvas`). Real cards, and ML Kit on Android, remain to be measured.
+
+## Magic (`mtg/`)
+
+Of the ordinary printings only 31 % can be told apart by their picture; number and set code tell 94 %,
+all printed clues together 98 %. So there is no artwork table, and a still (snapped, from the gallery,
+or a binder pocket) goes through `ScanMatcher.readCard` instead of `scanLines`:
+
+1. **Strips.** Title, type line, rules box and the two bottom halves are cut out of the card's box,
+   evened out (old frames print pale letters on a pattern) and put on one sheet, so the engine runs once.
+2. **Which card.** Fuzzy title, backed by the words of the rules text (`public/data/mtg/text.json`) and the
+   type line. Broken titles are pieced together; rules text alone can name a card but is never "sure".
+3. **Which printing.** Only that card's printings are weighed (`rankPrintings`): number from June 1998,
+   set code from July 2014, symbol, year from April 1995, artist, border, "Tap to" against the tap
+   sign, and the sets the user chose. The List and other odd printings start behind the ordinary ones.
+4. **Sure** only with a good title and a clear lead. What cannot be read is asked: Alpha/Beta,
+   Unlimited/Revised, and promos that differ by a stamp on the picture (`printingTell`).
+
+The live camera still uses `scanLines` (name and bottom line of the whole frame).
+
+`node scripts/mtg-scan-bench.mjs` measures it; see `scripts/README.md` for the numbers.
 
 ## Tuning knobs
 

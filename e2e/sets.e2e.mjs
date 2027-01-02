@@ -160,4 +160,59 @@ export default [
       assert.equal(await page.run(overflowsSideways), false, 'the Sets list fits the phone width');
     },
   },
+  {
+    name: 'In each game a set and the collection can be listed by rarity, rarest first',
+    async run({ page, base }) {
+      const headings = () => [...document.querySelectorAll('#main [data-rarity]')].map((e) => e.dataset.rarity);
+      const choose = () => [...document.querySelectorAll('.chip')].find((c) => c.textContent.trim() === 'Rarity')?.click();
+      for (const [game, set, first, last] of [
+        ['mtg', 'm10', 'Mythic Rare', 'Common'],
+        ['pokemon', 'base1', 'Rare', 'Common'],
+        ['ygo', null, null, null],
+      ]) {
+        let id = set;
+        await openApp(page, base, game, id ? `#/sets/${id}` : '#/sets');
+        if (!id) {
+          id = await page.run(async (g) => {
+            const { loadCatalog } = await import('/src/data/catalog.ts');
+            const index = await loadCatalog(g);
+            return [...index.cardsBySet].find(([, cards]) => new Set(cards.map((c) => c.rarity)).size > 4)[0];
+          }, game);
+          await openApp(page, base, game, `#/sets/${encodeURIComponent(id)}`);
+        }
+        await page.waitFor(() => document.querySelectorAll('.card-grid .card-name').length > 0, { timeout: 60_000, what: `the cards of ${id}` });
+        await page.run(choose);
+        const shown = await page.waitFor(
+          () => {
+            const h = [...document.querySelectorAll('#main [data-rarity]')].map((e) => e.dataset.rarity);
+            return h.length > 1 && h;
+          },
+          { what: `the rarities of ${id}` },
+        );
+        if (first) assert.equal(shown[0], first, `${game}: ${shown.join(', ')}`);
+        if (last) assert.ok(shown.includes(last));
+        assert.equal(await page.run(overflowsSideways), false, 'the set page fits the phone width');
+        // Two cards of different rarity in the collection: the rarer one first.
+        await page.run(
+          async (g, setId) => {
+            const { loadCatalog } = await import('/src/data/catalog.ts');
+            const { adjustQty } = await import('/src/data/collection.ts');
+            const { groupByRarity } = await import('/src/data/rarity.ts');
+            const index = await loadCatalog(g);
+            const groups = groupByRarity(g, index.cardsBySet.get(setId), (c) => c);
+            await adjustQty(groups[1].items[0].id, 1);
+            await adjustQty(groups[0].items[0].id, 2);
+          },
+          game,
+          id,
+        );
+        await openApp(page, base, game, '#/collection');
+        await page.waitFor(() => [...document.querySelectorAll('.chip')].some((c) => c.textContent.trim() === 'Rarity'), { what: 'the Rarity view' });
+        await page.run(choose);
+        await page.waitFor(() => document.querySelectorAll('#main [data-rarity]').length === 2, { what: 'the two rarities owned' });
+        assert.deepEqual(await page.run(headings), shown.slice(0, 2));
+        assert.equal(await page.run(overflowsSideways), false, 'the collection fits the phone width');
+      }
+    },
+  },
 ];

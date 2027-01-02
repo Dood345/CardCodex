@@ -108,7 +108,7 @@ describe('the catalogs on disk', () => {
       // "set-" before every name: no file can be one Windows cannot hold (con, aux, nul, prn).
       for (const f of files) expect(f, game).toMatch(/^set-[A-Za-z0-9._-]+\.(svg|webp|png)$/);
     }
-  });
+  }, 30_000); // two thousand files: two seconds alone, ten on a busy machine
 
   it('the pictures are small: under a megabyte of symbols a game, under three of Yu-Gi-Oh! products and of Pokémon logos', () => {
     const size = (game: 'pokemon' | 'pokemon-logos' | 'mtg' | 'ygo') => readdirSync(SET_PICTURE_DIRS[game]).reduce((n, f) => n + statSync(join(SET_PICTURE_DIRS[game], f)).size, 0);

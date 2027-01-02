@@ -1,8 +1,12 @@
 /**
- * Magic: The Gathering scan matcher: THE SCANNER'S SEAM.
+ * Magic: The Gathering scan matcher.
  *
- * A small matcher so the Scan tab runs for Magic while the real one is built.
- * It reads the OCR lines of one card for:
+ * A snapped photo, a gallery photo and a binder pocket go through `readCard`, the reader of
+ * src/scanner/mtg/: it cuts out the strips that hold text, names the card by its title and rules text, and
+ * tells the printings apart by number, set code, set symbol, year, border and wording. No artwork hashes
+ * exist for Magic and none are wanted: most printings share their picture with another.
+ *
+ * The live camera has only the text of a whole frame, and `scanLines` reads that for:
  *   - the name line (top-left of the card): matched exactly, after
  *     normalisation, against Oracle names and the front-face names of
  *     double-faced cards; a mana cost read onto the end of the line is dropped;
@@ -22,20 +26,17 @@
  *
  * A card of The List prints the set code and number of the printing it reprints (./the-list.ts), so
  * the two read alike: whichever is found, the other is its first alternative.
- * It returns at most one candidate per frame (single-card scanning), not the
- * per-card boxes the binder-page scanner needs. No artwork hashes exist for
- * Magic yet (`hashFileFor` in src/scanner/artwork.ts returns null), so
- * `artworkCards` is absent.
- *
- * The real matcher belongs in src/scanner/mtg/ next to the Yu-Gi-Oh! one, with
- * its own card OCR geometry, fuzzy name matching and per-card grouping of
- * lines; `createMatcher` in ./index.tsx is the one place to swap it in.
+ * It returns at most one candidate per frame.
  */
 import { normalizeText } from '@/data/normalize';
 import { printingRank } from '@/data/catalog';
 import type { Catalog, CatalogCard, CatalogSet } from '@/data/types';
 import type { Box, RecognizedLine, ScanAlternative, ScanCandidate, ScanMatcher } from '@/scanner/types';
-import { listTwin } from './the-list';
+import { addRulesText, buildMtgNameIndex } from '@/scanner/mtg/names';
+import { printingRarity } from '@/scanner/mtg/printing';
+import { readMtgCard, toCandidate, type ReaderData } from '@/scanner/mtg/reader';
+import { appScanData, type MtgScanData } from './scan-data';
+import { isListSet, listTwin } from './the-list';
 
 const MAX_ALTERNATIVES = 12;
 
@@ -172,7 +173,9 @@ interface Ranked {
   cue: number;
 }
 
-export function createMtgMatcher(catalog: Catalog): ScanMatcher {
+export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanData): ScanMatcher {
+  /** The sets the user chose to scan from; empty for any. */
+  let chosen: readonly string[] = [];
   const setById = new Map<string, CatalogSet>(catalog.sets.map((s) => [s.id, s]));
   const setIds = new Set(setById.keys());
   const cardById = new Map<string, CatalogCard>();
@@ -196,8 +199,12 @@ export function createMtgMatcher(catalog: Catalog): ScanMatcher {
     const set = setById.get(card.set);
     return set ? { card, set } : undefined;
   };
-  /** How ordinary a printing is to hold: a plain game card, then a scarce or odd printing, then an extra. */
-  const commonness = (card: CatalogCard) => Math.max(printingRank(card), SCARCE_SETS.has(card.set) ? 1 : 0);
+  /**
+   * How ordinary a printing is to hold: a plain game card, then a scarce or odd printing, then an extra. A copy
+   * from The List looks like its original and is filed under 2020: by date alone it came first for 2,570 cards.
+   */
+  const commonness = (card: CatalogCard) =>
+    (chosen.length && !chosen.includes(card.set) ? 10 : 0) + Math.max(printingRank(card), SCARCE_SETS.has(card.set) || isListSet(card.set) ? 1 : 0);
 
   /** The printings of a name, best fit to the cues first; among equals the ordinary before the odd, then the newest (the list's own order). */
   function rank(cards: readonly CatalogCard[], cues: PrintingCues): Ranked[] {
@@ -238,7 +245,10 @@ export function createMtgMatcher(catalog: Catalog): ScanMatcher {
     for (const c of codes) {
       for (const n of numbers) {
         const card = cardById.get(`mtg:${c.code}-${n.num}`);
-        if (card && (!nameHit || nameHit.cards.includes(card))) {
+        // Without the name, only a code that stands before its language and a number in a collector line will do:
+        // "one" and "19" in the artwork once made Kemba, Kha Enduring of a Disrupting Scepter.
+        const sound = CODE_LINE_RE.exec(c.line.text.toUpperCase())?.[1].toLowerCase() === c.code && (COLLECTOR_OF_RE.test(n.line.text) || COLLECTOR_LINE_RE.test(n.line.text) || /^\W*[CURMSLTP]\s*0*\d{1,4}\W*$/i.test(n.line.text));
+        if (card && (nameHit ? nameHit.cards.includes(card) : sound)) {
           printing = { card, lines: [c.line, n.line] };
           break;
         }
@@ -305,9 +315,43 @@ export function createMtgMatcher(catalog: Catalog): ScanMatcher {
     ];
   }
 
+  let data: Promise<ReaderData> | undefined;
+  /** Built on the first photo: the live camera and the rest of the app never need it. */
+  const readerData = () =>
+    (data ??= (async () => {
+      const names = buildMtgNameIndex(catalog);
+      try {
+        addRulesText(names, await files.rules());
+      } catch (e) {
+        console.warn('[scanner] Magic rules text unavailable, naming cards by their title alone:', e);
+      }
+      const byOid = new Map<string, CatalogCard[]>();
+      const bySet = new Map<string, Set<string>>();
+      for (const c of catalog.cards) {
+        if (!c.oid) continue;
+        const inSet = bySet.get(c.set);
+        if (inSet) inSet.add(c.oid);
+        else bySet.set(c.set, new Set([c.oid]));
+        const list = byOid.get(c.oid);
+        if (list) list.push(c);
+        else byOid.set(c.oid, [c]);
+      }
+      for (const list of byOid.values()) list.sort((a, b) => printingRank(a) - printingRank(b) || (recency(a) < recency(b) ? 1 : recency(a) > recency(b) ? -1 : 0));
+      return { names, printingsOf: (oid: string) => byOid.get(oid) ?? [], setById, cardById, cardsIn: (set: string) => bySet.get(set) ?? [], symbol: (icon: string) => files.symbol(icon), rarity: printingRarity };
+    })());
+
   return {
     game: 'mtg',
     scanLines,
+    async readCard(picture, guide) {
+      const sets = chosen;
+      const d = await readerData();
+      const found = toCandidate(await readMtgCard(picture, guide, d, sets), d, sets);
+      return found ? [found] : [];
+    },
+    chooseSets: (ids) => {
+      chosen = [...ids];
+    },
     lookup: (id) => {
       const card = cardById.get(id);
       return card && withSet(card);
