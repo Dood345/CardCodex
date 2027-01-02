@@ -36,6 +36,11 @@
       "bytes": 6204563,
       "builtAt": "2026-12-05T02:53:52.708Z"
     },
+    "mtg/art.json": {
+      "hash": "e87a080afba5",
+      "bytes": 203872,
+      "builtAt": "2027-01-02T17:31:40.380Z"
+    },
     "hashes.json": {
       "hash": "e4872971ef72",
       "bytes": 688427,

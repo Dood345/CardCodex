@@ -301,7 +301,12 @@ Not counted as wrong: 5 stamped promos taken for the ordinary card, which print 
 | | name right | printing first | in the first three | sure and wrong |
 |---|---|---|---|---|
 | 2.5.0 (trusts the guide) | 76 % | 48 % | 61 % | 1 |
-| finds the card's outline | 98 % | 71 % | 85 % | 1 |
+| 2.5.1: finds the card's outline | 98 % | 71 % | 85 % | 1 |
+| and compares the card's own pictures | 98 % | 71 % | 90 % | 1 |
+
+The sample holds few cards their set prints in several pictures (392 printings before Exodus, and the basic
+lands). On 40 of those, blurred, shaded and up to 2.5 % off, the picture named the right one every time; of 20
+basic lands 16, the rest stayed undecided.
 
 The weakest group is the cards before April 1995 (5 of 20 first without the set), which print nothing that
 tells Alpha from Beta or Unlimited from Revised. These are scans made to look like photos; photos of real

@@ -19,6 +19,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: false,
+    // Thousands of files nothing is built from: watching them one by one took every start some 20 seconds.
+    watch: { ignored: ['**/scripts/.cache/**', '**/android/**', '**/release/**', '**/dist/**'] },
   },
   build: {
     outDir: 'dist',

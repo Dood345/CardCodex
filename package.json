@@ -1,7 +1,7 @@
 {
   "name": "cardcodex",
   "private": true,
-  "version": "2.5.1",
+  "version": "2.5.2",
   "description": "Pokédex-style card collection tracker for the Pokémon and Yu-Gi-Oh! TCGs with camera card scanning. Web app (PWA) wrapped with Capacitor for Android.",
   "type": "module",
   "scripts": {
@@ -30,6 +30,7 @@
     "text": "node scripts/build-text.mjs",
     "text:ygo": "node scripts/build-ygo-text.mjs",
     "text:mtg": "node scripts/build-mtg-text.mjs",
+    "art:mtg": "node scripts/build-mtg-art.mjs",
     "deck-bench": "vitest run --config vitest.bench.config.ts",
     "deck-bench:update": "vitest run --config vitest.bench.config.ts"
   },

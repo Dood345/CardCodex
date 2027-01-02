@@ -50,6 +50,8 @@ export interface PrintingClues {
   /** 'words': "Tap to …" or "Mono Artifact" was read; 'sign': the rules were read and hold neither. */
   tap?: 'words' | 'sign';
   border?: 'black' | 'white';
+  /** Ids of the printings with the picture on the card, and of those with another (./art.ts). */
+  art?: { same: ReadonlySet<string>; other: ReadonlySet<string> };
   symbols: SymbolHit[];
 }
 
@@ -138,7 +140,7 @@ export interface RankedPrinting {
   card: CatalogCard;
   set: CatalogSet;
   score: number;
-  /** Clues it fits, in words for the evidence line. */
+  /** Clues it fits, in words for the evidence line, which stands below the card's name and set. */
   fits: string[];
   /** It is named by what it prints (number, code or symbol), not only left over. */
   named: boolean;
@@ -194,7 +196,7 @@ export function rankPrintings(cards: readonly CatalogCard[], clues: PrintingClue
         score += 3.5 * symbolTrust;
         if (symbolTrust >= 0.5) {
           named = true;
-          fits.push(`set symbol (${set.name})`);
+          fits.push('set symbol');
         }
       } else if (icon) score -= 1.5 * symbolTrust * Math.min(1, (top.score - (symbolScore.get(icon) ?? 0)) / 0.08);
       else if (NO_SYMBOL.has(set.id)) score -= 1.5 * symbolTrust;
@@ -220,6 +222,11 @@ export function rankPrintings(cards: readonly CatalogCard[], clues: PrintingClue
         fits.push(`artist ${card.artist}`);
       } else score -= 1.5;
     }
+    if (clues.art?.same.has(card.id)) {
+      score += 3;
+      // Only worth saying where another printing has another picture.
+      if (clues.art.other.size) fits.unshift('the same picture');
+    } else if (clues.art?.other.has(card.id)) score -= 2.5;
     if (clues.border) {
       const white = WHITE_BORDER.has(card.set) && !card.num.includes('★');
       if (white === (clues.border === 'white')) {
