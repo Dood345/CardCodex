@@ -1784,6 +1784,15 @@ img.img-hidden {
   padding: 6px 12px;
   font-size: 13px;
 }
+/* The list of sets is long: the way out of it stays in view. */
+.set-picker .sheet-actions {
+  position: sticky;
+  /* Over the sheet's own bottom padding, so no row shows below the buttons. */
+  bottom: calc(-16px - var(--safe-b));
+  margin-bottom: calc(-16px - var(--safe-b));
+  padding: 10px 0 calc(16px + var(--safe-b));
+  background: var(--bg-elev);
+}
 .chip.scan-sets {
   align-self: center;
   max-width: 100%;

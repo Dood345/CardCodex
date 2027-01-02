@@ -272,6 +272,14 @@ export default [
       await page.run(() => document.querySelector('[data-scan-sets]').click());
       const first = await page.waitFor(() => { const r = [...document.querySelectorAll('.sheet [data-scan-set]')]; return r.length > 6 && r.slice(0, 6).map((e) => e.dataset.scanSet); }, { what: 'the list of sets' });
       assert.deepEqual(first, ['lea', 'leb', '2ed', '3ed', '4ed', '5ed'], 'the sets without a symbol are on top');
+      // Once the sheet has slid up, Done is in view without scrolling through the sets.
+      await page.waitFor(
+        () => {
+          const r = [...document.querySelectorAll('.sheet button')].find((b) => b.textContent.trim() === 'Done').getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= window.innerHeight;
+        },
+        { what: 'Done to be in view' },
+      );
       assert.equal(await page.run(() => document.querySelector('.sheet').scrollWidth > document.querySelector('.sheet').clientWidth), false, 'the sheet fits the phone width');
       await page.run(() => {
         const input = document.querySelector('.sheet .search-input');

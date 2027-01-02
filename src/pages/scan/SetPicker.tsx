@@ -80,7 +80,7 @@ export function SetPicker() {
       <button type="button" className={`chip scan-sets${chosen.length ? ' active' : ''}`} data-scan-sets onClick={() => setOpen(true)}>
         Set: {label} ▾
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title="Which set are these from?">
+      <Sheet open={open} onClose={() => setOpen(false)} title="Which set are these from?" className="set-picker">
         <p className="cand-ask">{game.scanSets.why}</p>
         <input
           className="search-input"
