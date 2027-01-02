@@ -621,6 +621,8 @@ export function PageScan({
         }
         captured = { source: canvas, url: URL.createObjectURL(jpegBlob(canvas, 0.92)), w: canvas.width, h: canvas.height };
       }
+      // The page is in the box: the phone may move. Not at the press, which would shake the photo.
+      navigator.vibrate?.(25);
     } finally {
       capturingRef.current = false;
       setCapturing(false);

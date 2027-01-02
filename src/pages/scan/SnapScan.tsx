@@ -225,6 +225,8 @@ export function SnapScan({
     try {
       const sharpest = sharpestFrame(video, guide, source);
       setTaken(true);
+      // Felt as well as seen. The first frame is kept by now, and a later one blurred by the buzz loses to it.
+      navigator.vibrate?.(25);
       await sharpest;
       if (!streamRef.current) return; // left the screen meanwhile
       stopCamera(streamRef.current);

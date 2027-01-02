@@ -4,7 +4,8 @@
  *
  *   since July 2014      set code and collector number at the bottom left: these name the printing
  *   since June 1998      a collector number ("123/350"), the set symbol, the year
- *   since April 1995     the set symbol, where the set has one, and the year in the copyright line
+ *   since June 1994      the year, in the artist's credit (Legends, The Dark) or a line of its own (from
+ *                        Fallen Empires on), and the set symbol, where the set has one
  *   before that          the symbol of an expansion; the core sets print nothing, and only the border and
  *                        the wording (below) are left
  *
@@ -18,7 +19,10 @@ import type { SymbolHit } from './symbol';
 
 const NUMBER_FROM = '1998-06-15';
 const CODE_FROM = '2014-07-18';
-const YEAR_FROM = '1995-04-01';
+const YEAR_FROM = '1994-06-01';
+
+/** Sets that print the year in the old credit: "Illus. © 1994 Pete Venters". */
+const DATED_CREDIT: ReadonlySet<string> = new Set(['leg', 'sum', 'drk']);
 
 /** Core sets that print no symbol at all, though Scryfall draws one for its own pages. */
 export const NO_SYMBOL: ReadonlySet<string> = new Set(['lea', 'leb', '2ed', '3ed', '4ed', '5ed', 'sum', 'ced', 'cei', 'fbb', '4bb', 'rqs', 'itp', 'ath']);
@@ -89,9 +93,17 @@ export function readClues(bottom: readonly RecognizedLine[], type: readonly Reco
   return clues;
 }
 
+/** An artist's name as cards print it: in full, and without initials ("Melissa A. Benson" signs as Melissa Benson). Normalised. */
+export function signatures(artist: string): string[] {
+  const full = normalizeName(artist).split(' ').filter(Boolean);
+  const short = full.filter((w) => w.length > 1 && w !== 'jr');
+  return short.length > 1 && short.length < full.length ? [full.join(' '), short.join(' ')] : [full.join(' ')];
+}
+
 /** True when some run of words in the credits is this artist, a letter or two aside. */
-function creditsName(artist: string, credits: readonly string[]): boolean {
-  const name = normalizeName(artist);
+const creditsName = (artist: string, credits: readonly string[]): boolean => signatures(artist).some((n) => creditsWords(n, credits));
+
+function creditsWords(name: string, credits: readonly string[]): boolean {
   if (name.length < 5) return false;
   const n = name.split(' ').length;
   const budget = name.length >= 12 ? 3 : name.length >= 8 ? 2 : 1;
@@ -144,6 +156,16 @@ export interface RankedPrinting {
   fits: string[];
   /** It is named by what it prints (number, code or symbol), not only left over. */
   named: boolean;
+  /** The card in hand shows another picture than this printing's. */
+  otherPicture: boolean;
+}
+
+/**
+ * True when what was read tells `top` from every other printing by itself: another picture, or two clues that
+ * `top` fits and the other does not. One clue may be misread; two that agree hardly ever are.
+ */
+export function standsAlone(top: RankedPrinting, ranked: readonly RankedPrinting[]): boolean {
+  return ranked.every((r) => r === top || (r.otherPicture && !top.otherPicture) || top.fits.filter((f) => !r.fits.includes(f)).length >= 2);
 }
 
 export interface PrintingContext {
@@ -213,7 +235,7 @@ export function rankPrintings(cards: readonly CatalogCard[], clues: PrintingClue
       if (date < YEAR_FROM) {
         score += 1.5;
         fits.push('undated "Illus. ©" credit');
-      } else score -= 1;
+      } else if (!DATED_CREDIT.has(card.set)) score -= 1;
     }
     if (clues.illus && date >= '2003-07-01') score -= 1;
     if (artistRead && card.artist) {
@@ -249,7 +271,7 @@ export function rankPrintings(cards: readonly CatalogCard[], clues: PrintingClue
         fits.push('the set you chose');
       } else score -= 3;
     }
-    out.push({ card, set, score: score - ctx.rarity(card) - (twin ? STAMPED_RARITY : 0), fits, named });
+    out.push({ card, set, score: score - ctx.rarity(card) - (twin ? STAMPED_RARITY : 0), fits, named, otherPicture: !!clues.art?.other.has(card.id) });
   }
   const at = new Map(out.map((r, i) => [r, i]));
   return out.sort((a, b) => b.score - a.score || at.get(a)! - at.get(b)!);

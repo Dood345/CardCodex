@@ -13,7 +13,7 @@ import { findOutlines, layFlat, OUTLINE_PAD, OUTLINE_WIDTH, quadMap, type Quad }
 import type { Box, CardPicture, RecognizedLine, ScanAlternative, ScanCandidate } from '../types';
 import { ART_PAD, ART_SAMPLE, pictureDistances, pictureOf, readPicture, type ArtTable } from './art';
 import { nameCard, NAMED_MIN, type MtgNameIndex, type NamedCard } from './names';
-import { printedSymbol, rankPrintings, readClues, type PrintingClues, type PrintingContext, type RankedPrinting } from './printing';
+import { printedSymbol, rankPrintings, readClues, standsAlone, type PrintingClues, type PrintingContext, type RankedPrinting } from './printing';
 import { buildSheet, linesByStrip, MTG_STRIPS } from './strips';
 import { matchingSymbols, SYMBOL_CARD_PX, type SymbolRaster } from './symbol';
 
@@ -280,6 +280,9 @@ export async function readMtgCard(pic: CardPicture, guide: Box, data: ReaderData
 /** The card is taken as read at this score with this good a title; a printing may be added unasked only then. */
 const NAME_SURE = 0.6;
 const TITLE_SURE = 0.75;
+/** Or with a title this good when no other card comes near: a card of one word of rules ("Banding") never scores as high as one with a text. */
+const TITLE_ALONE = 0.84;
+const ALONE_BY = 0.3;
 /** Lead over the next printing, in the points of ./printing.ts, at which the first is added unasked. */
 const LEAD_SURE = 1.5;
 const MAX_ALTERNATIVES = 12;
@@ -317,10 +320,11 @@ export function toCandidate(reading: CardReading, data: ReaderData, sets: readon
   const top = ranked[0];
   if (!top) return undefined;
   const lead = ranked.length > 1 ? top.score - ranked[1].score : Infinity;
-  const nameSure = !!printed || (named.score >= NAME_SURE && named.title >= TITLE_SURE);
+  const next = reading.names.find((n) => n.oid !== named.oid)?.score ?? 0;
+  const nameSure = !!printed || (named.title >= TITLE_SURE && named.score >= NAME_SURE) || (named.title >= TITLE_ALONE && named.score >= next + ALONE_BY);
   const chosen = sets.includes(top.card.set) && ranked.filter((r) => sets.includes(r.card.set)).length === 1;
-  const confident = nameSure && (ranked.length === 1 || (lead >= LEAD_SURE && (top.named || chosen || top.fits.length >= 3)));
-  const share = Math.min(1, Math.max(0, named.score));
+  const confident = nameSure && (ranked.length === 1 || (lead >= LEAD_SURE && (top.named || chosen || top.fits.length >= 3 || standsAlone(top, ranked))));
+  const share = Math.min(1, Math.max(nameSure ? NAME_SURE : 0, named.score));
   const scoreOf = (r: RankedPrinting) => Math.max(0.05, share * (0.72 + 0.28 * Math.max(0, Math.min(1, 1 - (top.score - r.score) / 6))) * (r === top && confident ? 1 : 0.9));
   const evidence = [named.title >= 0.5 ? `name "${named.name.split(' // ')[0]}"` : `rules text of ${named.name}`, ...top.fits];
   const alternatives: ScanAlternative[] = ranked.slice(1, MAX_ALTERNATIVES + 1).map((r) => ({
