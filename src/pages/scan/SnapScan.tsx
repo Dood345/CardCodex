@@ -1,33 +1,27 @@
 /**
  * Single-card "snap" mode: the camera with a card-shaped guide and a shutter.
- * One tap takes a full-resolution photo (the camera's still pipeline, as in
- * binder-page mode; a copy of the preview when the camera gives none), and
- * the page hands the card framed by the guide to the still reader, whose
- * match list is the way to add the card. Nothing is read live here: the
- * choice is made from one sharp photo, like a binder page.
+ * One tap keeps the frame on screen, and the page hands the card in it to the
+ * still reader, whose match list is the way to add the card. Nothing is read
+ * live here: the choice is made from one sharp picture, like a binder page.
  *
- * The photo arrives a moment after the press, and a hand moves in that time.
- * So the preview is frozen and copied at the press, a busy sign shows until
- * the photo is in, and the photo is checked against the copy
- * (src/scanner/photo-align.ts): the guide follows the card when the view
- * shifted, and the copy is used when the photo lost the card or never came.
+ * The picture is the preview itself, not a photo asked of the camera
+ * afterwards (ImageCapture.takePhoto, which binder pages use). That photo came
+ * a moment later, when the hand had moved and the lens was focusing again, so
+ * the card jumped or blurred; and one card fills the preview with as many
+ * pixels (some 1,100 across) as the reader takes from any photo.
  */
 import { useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import {
   coverTransform,
   grabFrame,
   mapBox,
-  previewToPhoto,
   startCamera,
   stopCamera,
   visibleRegion,
   type Box,
-  type Size,
 } from '@/scanner';
 import { sampleRgba } from '@/scanner/grid';
-import { lumaImage, windowOf } from '@/scanner/hash';
-import { probePhotoSize, takePhoto } from '@/scanner/photo';
-import { findGuide, judgePhoto, searchRegion } from '@/scanner/photo-align';
+import { sharpness } from '@/scanner/guidance';
 import { CameraIcon, CloseIcon } from '@/ui/icons';
 import { BLANK_POSTER, CameraPlaceholder } from './shared';
 
@@ -35,22 +29,21 @@ type IconComponent = ComponentType<{ size?: number; className?: string }>;
 
 /** 4:3 like page mode: more pixels on the card than a 16:9 stream. */
 const SNAP_CAMERA = { facingMode: 'environment' as const, width: 2560, height: 1920 };
-const PHOTO_TIMEOUT_MS = 4000;
-const PHOTO_MAX_LONG_SIDE = 4608;
 const PREVIEW_MAX_WIDTH = 4096;
+/** Frames looked at for the sharpest, the one at the press first, and how long the press may take in all. */
+const BURST = 4;
+const BURST_MS = 250;
+/** The part of the guide the frames are compared on, at the camera's own pixels: where a card has its print. */
+const BURST_REGION = { x: 0.15, y: 0.5, w: 0.7, h: 0.35 };
 /** The guide fills this share of the visible height (less when the width binds). */
 const GUIDE_SHARE = 0.8;
 const GUIDE_MAX_WIDTH_SHARE = 0.9;
 
-/** What a snap hands back: the frame, its size and where the guide was on it (frame px). */
+/** What a snap hands back: the frame, the part of it that was on screen and where the guide was (frame px). */
 export interface SnapCapture {
-  source: ImageBitmap | HTMLCanvasElement;
-  w: number;
-  h: number;
+  source: HTMLCanvasElement;
+  visible: Box;
   guide: Box;
-  /** True when the frame is a camera photo rather than a copy of the preview. */
-  photo: boolean;
-  ms: number;
 }
 
 /** The card guide: a card-shaped box centred in `visible` (frame px). */
@@ -64,64 +57,58 @@ export function cardGuide(visible: Box, cardAspect: number): Box {
   return { x: visible.x + (visible.w - w) / 2, y: visible.y + (visible.h - h) / 2, w, h };
 }
 
+/** Width of the guide in the picture that is read: small print needs the first, and more than the second only costs time. */
+const CARD_MIN_WIDTH = 800;
+const CARD_MAX_WIDTH = 1100;
+
 /**
- * Crop `guide` plus `pad` of its size on each side out of `source` (clamped to
- * it), scaled so the crop is at most `maxWidth` wide and, when the photo is
- * small, at least `minWidth` (OCR wants ~1,200 px on a card). Returns the
- * canvas and the guide in its pixels.
+ * `part` of `source` as a canvas of its own, and `guide` in its pixels. The size goes by the guide, not by the
+ * picture: on a wide screen the card is a small part of what is in view.
  */
-export function cropToGuide(
-  source: CanvasImageSource,
-  guide: Box,
-  pad: number,
-  maxWidth: number,
-  minWidth: number,
-  size?: Size,
-): { canvas: HTMLCanvasElement; guide: Box } {
-  const sw = size?.w ?? (source as { width: number }).width;
-  const sh = size?.h ?? (source as { height: number }).height;
-  const x0 = Math.max(0, guide.x - guide.w * pad);
-  const y0 = Math.max(0, guide.y - guide.h * pad);
-  const x1 = Math.min(sw, guide.x + guide.w * (1 + pad));
-  const y1 = Math.min(sh, guide.y + guide.h * (1 + pad));
-  const rw = Math.max(1, x1 - x0);
-  const rh = Math.max(1, y1 - y0);
-  const scale = Math.max(minWidth / rw, Math.min(1, maxWidth / rw));
+export function cropTo(source: CanvasImageSource, part: Box, guide: Box): { canvas: HTMLCanvasElement; guide: Box } {
+  const scale = Math.max(CARD_MIN_WIDTH / guide.w, Math.min(1, CARD_MAX_WIDTH / guide.w));
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(rw * scale));
-  canvas.height = Math.max(1, Math.round(rh * scale));
+  canvas.width = Math.max(1, Math.round(part.w * scale));
+  canvas.height = Math.max(1, Math.round(part.h * scale));
   const ctx = canvas.getContext('2d')!;
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(source, x0, y0, rw, rh, 0, 0, canvas.width, canvas.height);
-  return { canvas, guide: { x: (guide.x - x0) * scale, y: (guide.y - y0) * scale, w: guide.w * scale, h: guide.h * scale } };
+  ctx.drawImage(source, part.x, part.y, part.w, part.h, 0, 0, canvas.width, canvas.height);
+  return { canvas, guide: { x: (guide.x - part.x) * scale, y: (guide.y - part.y) * scale, w: guide.w * scale, h: guide.h * scale } };
 }
 
-const sameOrientation = (a: Size, b: Size): boolean => a.w === a.h || b.w === b.h || a.w > a.h === b.w > b.h;
+/** The video's next frame, or a moment later where the browser does not say (Firefox) or the video has stopped. */
+function nextFrame(video: HTMLVideoElement): Promise<void> {
+  return new Promise((done) => {
+    const id = setTimeout(done, 80);
+    video.requestVideoFrameCallback?.(() => {
+      clearTimeout(id);
+      done();
+    });
+  });
+}
 
-/** Sample widths for comparing the photo with the frame copied at the press: the guide, and the photo region around it. */
-const ALIGN_GUIDE_WIDTH = 160;
-const ALIGN_SEARCH_WIDTH = 280;
-
-/**
- * Where the card framed at the press is in the photo: the guide as it was
- * (`pressed`, with its guide) is looked for around `expected`, where the
- * guide should be in `photo`. Returns the guide to read the photo with, or
- * null when the photo does not show the framed card whole.
- */
-function guideInPhoto(pressed: HTMLCanvasElement, pressedGuide: Box, photo: ImageBitmap, expected: Box): Box | null {
-  try {
-    const template = sampleRgba(pressed, pressedGuide, ALIGN_GUIDE_WIDTH, 2);
-    const region = searchRegion(expected, { w: photo.width, h: photo.height });
-    const search = sampleRgba(photo, region, ALIGN_SEARCH_WIDTH, 3);
-    const shift = findGuide(lumaImage(template.data, template.width, template.height), lumaImage(search.data, search.width, search.height), windowOf(expected, region));
-    const verdict = judgePhoto(shift, expected, { w: photo.width, h: photo.height });
-    return verdict.use === 'preview' ? null : verdict.guide;
-  } catch (e) {
-    // A comparison that cannot run must not cost the user the photo.
-    console.warn('[scanner] photo alignment failed, using the photo as taken:', e);
-    return expected;
+/** The sharpest of the few frames from now on, as a canvas of its own: a tap shakes the phone for an instant. */
+async function sharpestFrame(video: HTMLVideoElement, guide: Box): Promise<HTMLCanvasElement> {
+  const until = performance.now() + BURST_MS;
+  const k = Math.min(1, PREVIEW_MAX_WIDTH / video.videoWidth);
+  const g = { x: (guide.x + BURST_REGION.x * guide.w) * k, y: (guide.y + BURST_REGION.y * guide.h) * k, w: BURST_REGION.w * guide.w * k, h: BURST_REGION.h * guide.h * k };
+  const best = document.createElement('canvas');
+  let bestScore = -1;
+  for (let i = 0; i < BURST; i++) {
+    const frame = grabFrame(video, PREVIEW_MAX_WIDTH);
+    const { score } = sharpness(sampleRgba(frame, g, g.w, 2));
+    if (score > bestScore) {
+      bestScore = score;
+      best.width = frame.width;
+      best.height = frame.height;
+      best.getContext('2d')!.drawImage(frame, 0, 0);
+    }
+    if (i === BURST - 1 || performance.now() > until) break;
+    await nextFrame(video);
+    if (!video.videoWidth) break; // the camera was closed meanwhile
   }
+  return best;
 }
 
 export function SnapScan({
@@ -152,7 +139,6 @@ export function SnapScan({
   const [live, setLive] = useState(false);
   const [videoSize, setVideoSize] = useState({ w: 0, h: 0 });
   const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
-  const [photoSize, setPhotoSize] = useState<Size | null>(null);
   const [capturing, setCapturing] = useState(false);
 
   useEffect(() => {
@@ -161,7 +147,6 @@ export function SnapScan({
     let cancelled = false;
     setError(null);
     setLive(false);
-    setPhotoSize(null);
     startCamera(video, SNAP_CAMERA)
       .then((stream) => {
         if (cancelled) {
@@ -169,9 +154,6 @@ export function SnapScan({
           return;
         }
         streamRef.current = stream;
-        return probePhotoSize(stream).then((size) => {
-          if (!cancelled) setPhotoSize(size);
-        });
       })
       .catch((e: unknown) => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e));
@@ -211,44 +193,18 @@ export function SnapScan({
 
   async function capture() {
     const video = videoRef.current;
-    if (!video || !video.videoWidth || !guide || capturingRef.current) return;
+    if (!video || !video.videoWidth || !guide || !visible || capturingRef.current) return;
     capturingRef.current = true;
     setCapturing(true);
-    const t0 = performance.now();
-    const preview: Size = { w: video.videoWidth, h: video.videoHeight };
-    // What the user framed, copied the instant the shutter is pressed: the photo comes later, and by
-    // then the hand may have moved. The picture on screen stops too, so the press visibly took.
-    const shared = grabFrame(video, PREVIEW_MAX_WIDTH);
-    const pressed = document.createElement('canvas');
-    pressed.width = shared.width;
-    pressed.height = shared.height;
-    pressed.getContext('2d')!.drawImage(shared, 0, 0);
-    const k = pressed.width / preview.w;
-    const pressedGuide: Box = { x: guide.x * k, y: guide.y * k, w: guide.w * k, h: guide.h * k };
-    video.pause();
-    let handedOff = false;
     try {
-      const photoWorthIt = !photoSize || Math.max(photoSize.w, photoSize.h) > Math.max(preview.w, preview.h);
-      const shot = photoWorthIt ? await takePhoto(streamRef.current, { timeoutMs: PHOTO_TIMEOUT_MS, maxLongSide: PHOTO_MAX_LONG_SIDE, size: photoSize }) : null;
-      const photo = shot ? { w: shot.bitmap.width, h: shot.bitmap.height } : null;
-      const usable = !!shot && !!photo && Math.max(photo.w, photo.h) > Math.max(preview.w, preview.h) && sameOrientation(photo, preview);
-      if (shot && photo && usable) {
-        const found = guideInPhoto(pressed, pressedGuide, shot.bitmap, mapBox(guide, previewToPhoto(preview, photo)));
-        if (found) {
-          handedOff = true;
-          onCaptured({ source: shot.bitmap, w: photo.w, h: photo.h, guide: found, photo: true, ms: performance.now() - t0 });
-          return;
-        }
-      }
-      // No photo, a photo too small to be worth it, or one that lost the card: the frame from the press.
-      shot?.bitmap.close();
-      handedOff = true;
-      onCaptured({ source: pressed, w: pressed.width, h: pressed.height, guide: pressedGuide, photo: false, ms: performance.now() - t0 });
+      const source = await sharpestFrame(video, guide);
+      if (!streamRef.current) return; // left the screen meanwhile
+      const k = source.width / videoSize.w;
+      const scaled = (b: Box): Box => ({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k });
+      onCaptured({ source, visible: scaled(visible), guide: scaled(guide) });
     } finally {
       capturingRef.current = false;
       setCapturing(false);
-      // Still here (the capture threw): let the preview run again.
-      if (!handedOff) void video.play().catch(() => undefined);
     }
   }
 
@@ -258,16 +214,10 @@ export function SnapScan({
         <video ref={videoRef} className={`scan-video${live ? '' : ' hidden'}`} poster={BLANK_POSTER} playsInline muted autoPlay />
         {!live && <CameraPlaceholder Icon={Icon} text={error ?? 'Starting camera…'} live={!error} />}
         {guideEl && live && <div className="snap-guide" style={{ left: guideEl.x, top: guideEl.y, width: guideEl.w, height: guideEl.h }} />}
-        {capturing && (
-          <div className="scan-busy" role="status">
-            <div className="spinner-ring" />
-            <div>Taking the photo…</div>
-          </div>
-        )}
         <div className="scan-hud">
           <span className="scan-status">
             <span className={`scan-dot${live ? ' live' : ''}`} />
-            {error ? error : capturing ? 'Taking the photo…' : 'Snap a card'}
+            {error ? error : 'Snap a card'}
           </span>
           <span className="btn-row">
             <button type="button" className="btn ghost" style={{ color: '#fff' }} onClick={onFile}>

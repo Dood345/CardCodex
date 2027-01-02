@@ -43,7 +43,7 @@ with Capacitor. Your collection lives only on your device.
   order in a set. Off until you turn it on in Settings → Card values: until then no value is shown
   and no price list is downloaded. The numbers are TCGplayer market prices, refreshed once a day; the
   app shows the day they are from. See *Card values* under *Data* for where they come from and what they are not.
-- **Scan** – frame one card and tap the shutter: a full-resolution photo is read on the device (the
+- **Scan** – frame one card and tap the shutter: the picture on screen is read on the device (the
   card name, HP and the printed number/set code against the catalog, and the picture against the
   artwork table) and the best match is listed with its alternatives, each one tap to add; the next
   card is one shutter away. *Live* mode instead reads cards as you hold them up and draws a tappable

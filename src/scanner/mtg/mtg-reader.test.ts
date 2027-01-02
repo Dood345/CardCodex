@@ -3,6 +3,7 @@ import type { CatalogCard, CatalogSet } from '@/data/types';
 import type { RgbaImage } from '../grid';
 import type { RecognizedLine } from '../types';
 import { addRulesText, buildMtgNameIndex, joinTitle, NAMED_MIN, nameCard } from './names';
+import { readMtgCard, readTypes, toCandidate } from './reader';
 import { printingRarity, rankPrintings, readClues, stampedOf, type PrintingContext } from './printing';
 import { matchSymbols, symbolRaster } from './symbol';
 
@@ -163,5 +164,33 @@ describe('Magic reader: set symbols', () => {
     expect(matchSymbols(strip(disc, 15), symbols, 380)[0].icon).toBe('disc');
     expect(matchSymbols(strip(cross, 15), symbols, 380)[0].icon).toBe('cross');
     expect(matchSymbols(strip(cross, 245), symbols, 380)[0].icon).toBe('cross');
+  });
+});
+
+describe('Magic reader: the strips', () => {
+  it('spells misread card types right', () => {
+    const { lines: out, typed } = readTypes(lines('Iastant', 'Sumnon Wall', 'nap a card'));
+    expect(out.map((l) => l.text)).toEqual(['Instant', 'Summon Wall', 'nap a card']);
+    expect(typed).toHaveLength(2);
+  });
+
+  it('compares no set symbols for a card it has not recognised: with sets chosen that guess is a basic land, with 190 of them', async () => {
+    const island = card('tmp', '335', 'Island', '00000009', { sub: 'Basic Land — Island' });
+    const names = buildMtgNameIndex({ cards: [island], sets: SETS, game: 'mtg' } as never);
+    let asked = 0;
+    const data = {
+      names,
+      printingsOf: () => [island],
+      setById,
+      symbol: async () => (asked++, undefined),
+      cardById: new Map([[island.id, island]]),
+      cardsIn: () => ['00000009'],
+      rarity: () => 0,
+    };
+    const grey = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4).fill(128) });
+    const pic = { w: 1000, h: 1400, sample: (r: { w: number; h: number }, w: number) => grey(Math.round(w), Math.round((w * r.h) / r.w)), recognize: async () => lines('xq', 'zz', 'vv') };
+    const reading = await readMtgCard(pic, { x: 100, y: 140, w: 800, h: 1117 }, data, ['tmp']);
+    expect(toCandidate(reading, data, ['tmp'])).toBeUndefined();
+    expect(asked).toBe(0);
   });
 });

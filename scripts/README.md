@@ -272,10 +272,11 @@ per-image result (`TOP-1`, `in alternatives`, `wrong`, `no match`) and a summary
 
 Which printing the Magic reader names for 160 cards whose printing is known: 40 from each of four eras by
 what the cards print, only cards printed in several sets, half of them for tuning and half held out. Each is
-read "clean" and as a "photo" (tilt, blur, glare, noise). `mtg-scan-reader.mjs` sets up the app's matcher in
-Node. Photos of real cards go into `scripts/.cache/mtg-real/` as `<set>-<number>.jpg` and are read as well.
+read "clean", as a "photo" (tilt, blur, glare, noise) and by "hand" (80 to 100 % of the guide, off the middle,
+turned and leaning away, over a table whose edge runs behind it: what people really do, so judge by this
+one). `mtg-scan-reader.mjs` sets up the app's matcher in Node. Photos of real cards go into `scripts/.cache/mtg-real/` as `<set>-<number>.jpg` and are read as well.
 
-    node scripts/mtg-scan-bench.mjs [--only photo] [--limit 10] [--verbose]
+    node scripts/mtg-scan-bench.mjs [--only hand] [--limit 10] [--verbose]
     node scripts/mtg-scan-bench.mjs --set        # the card's set was chosen before scanning
     node scripts/mtg-scan-bench.mjs --no-guide   # a gallery photo: the reader finds the card itself
     node scripts/mtg-scan-bench.mjs --old        # the text of the whole picture, as the live camera reads it
@@ -283,7 +284,8 @@ Node. Photos of real cards go into `scripts/.cache/mtg-real/` as `<set>-<number>
 
 Tesseract reads old frames far worse than the phone does. With `--mlkit` the benchmark leaves its sheets in
 `scripts/.cache/mtg-scan/sheets/`; `mlkit-sheets.mjs` reads them with ML Kit in a debug build on the emulator
-(steps in its header, about two seconds a sheet), and the benchmark run again uses the results.
+(steps in its header, about two seconds a sheet; give the emulator 6 GB, `-memory 6144`: with 3 GB it runs
+out after some hundred sheets and hangs), and the benchmark run again uses the results.
 
 The 80 held-out cards as photos, read by ML Kit (2027-01-01):
 
@@ -294,6 +296,13 @@ The 80 held-out cards as photos, read by ML Kit (2027-01-01):
 | the reader, set chosen | 99 % | 95 % | 99 % | 0 |
 
 Not counted as wrong: 5 stamped promos taken for the ordinary card, which print the same and are offered next.
+"Photo" cards fill 94 to 99 % of the guide, which flattered 2.5.0. The 80 held-out cards by "hand", ML Kit (2027-01-02):
+
+| | name right | printing first | in the first three | sure and wrong |
+|---|---|---|---|---|
+| 2.5.0 (trusts the guide) | 76 % | 48 % | 61 % | 1 |
+| finds the card's outline | 98 % | 71 % | 85 % | 1 |
+
 The weakest group is the cards before April 1995 (5 of 20 first without the set), which print nothing that
 tells Alpha from Beta or Unlimited from Revised. These are scans made to look like photos; photos of real
 cards are still to come.

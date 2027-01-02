@@ -32,7 +32,8 @@ import { normalizeText } from '@/data/normalize';
 import { printingRank } from '@/data/catalog';
 import type { Catalog, CatalogCard, CatalogSet } from '@/data/types';
 import type { Box, RecognizedLine, ScanAlternative, ScanCandidate, ScanMatcher } from '@/scanner/types';
-import { addRulesText, buildMtgNameIndex } from '@/scanner/mtg/names';
+import { breather, inSlices } from '@/scanner/breathe';
+import { nameIndexSteps, rulesTextSteps } from '@/scanner/mtg/names';
 import { printingRarity } from '@/scanner/mtg/printing';
 import { readMtgCard, toCandidate, type ReaderData } from '@/scanner/mtg/reader';
 import { appScanData, type MtgScanData } from './scan-data';
@@ -172,6 +173,9 @@ interface Ranked {
   kinds: CueKind[];
   cue: number;
 }
+
+/** What the card reader needs of a catalog, kept for as long as the catalog: each visit to the Scan tab makes a new matcher. */
+const readers = new WeakMap<MtgScanData, WeakMap<Catalog, Promise<ReaderData>>>();
 
 export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanData): ScanMatcher {
   /** The sets the user chose to scan from; empty for any. */
@@ -315,19 +319,26 @@ export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanD
     ];
   }
 
-  let data: Promise<ReaderData> | undefined;
-  /** Built on the first photo: the live camera and the rest of the app never need it. */
-  const readerData = () =>
-    (data ??= (async () => {
-      const names = buildMtgNameIndex(catalog);
+  /** Built when a camera or a photo is opened (`prepare`), once: the rest of the app never needs it. */
+  const readerData = (): Promise<ReaderData> => {
+    const built = readers.get(files) ?? new WeakMap<Catalog, Promise<ReaderData>>();
+    readers.set(files, built);
+    const ready = built.get(catalog);
+    if (ready) return ready;
+    const data = (async () => {
+      // In slices: together this is seconds of work on a phone, and the camera may be running.
+      const names = await inSlices(nameIndexSteps(catalog));
       try {
-        addRulesText(names, await files.rules());
+        await inSlices(rulesTextSteps(names, await files.rules()));
       } catch (e) {
         console.warn('[scanner] Magic rules text unavailable, naming cards by their title alone:', e);
       }
       const byOid = new Map<string, CatalogCard[]>();
       const bySet = new Map<string, Set<string>>();
+      const breath = breather();
+      let done = 0;
       for (const c of catalog.cards) {
+        if (++done % 1000 === 0) await breath();
         if (!c.oid) continue;
         const inSet = bySet.get(c.set);
         if (inSet) inSet.add(c.oid);
@@ -336,9 +347,13 @@ export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanD
         if (list) list.push(c);
         else byOid.set(c.oid, [c]);
       }
+      await breath();
       for (const list of byOid.values()) list.sort((a, b) => printingRank(a) - printingRank(b) || (recency(a) < recency(b) ? 1 : recency(a) > recency(b) ? -1 : 0));
       return { names, printingsOf: (oid: string) => byOid.get(oid) ?? [], setById, cardById, cardsIn: (set: string) => bySet.get(set) ?? [], symbol: (icon: string) => files.symbol(icon), rarity: printingRarity };
-    })());
+    })();
+    built.set(catalog, data);
+    return data;
+  };
 
   return {
     game: 'mtg',
@@ -349,6 +364,7 @@ export function createMtgMatcher(catalog: Catalog, files: MtgScanData = appScanD
       const found = toCandidate(await readMtgCard(picture, guide, d, sets), d, sets);
       return found ? [found] : [];
     },
+    prepare: () => void readerData().catch(() => undefined),
     chooseSets: (ids) => {
       chosen = [...ids];
     },

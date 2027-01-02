@@ -333,4 +333,71 @@ export default [
       assert.equal(await page.run(() => !!document.querySelector('[data-scan-sets]')), false);
     },
   },
+  {
+    name: 'Snap a card: the picture kept is the one on screen at the press, whatever the camera shows a moment later',
+    async run({ page, base }) {
+      await openApp(page, base, 'mtg', '#/scan');
+      await page.run(() => {
+        // A camera that is a canvas: a red square in the middle, which the hand moves away as soon as the shutter is pressed.
+        const c = document.createElement('canvas');
+        c.width = 1440;
+        c.height = 1920;
+        window.__at = [620, 860];
+        setInterval(() => {
+          const g = c.getContext('2d');
+          g.fillStyle = '#777';
+          g.fillRect(0, 0, 1440, 1920);
+          g.fillStyle = '#f00';
+          g.fillRect(...window.__at, 200, 200);
+        }, 30);
+        navigator.mediaDevices.getUserMedia = async () => c.captureStream(30);
+        window.__photos = 0;
+        if (window.ImageCapture) window.ImageCapture.prototype.takePhoto = () => (window.__photos++, Promise.reject(new Error('no photo')));
+        [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Start camera').click();
+      });
+      await page.waitFor(() => !!document.querySelector('.snap-guide') && !document.querySelector('.shutter').disabled, { what: 'the camera' });
+      await new Promise((r) => setTimeout(r, 400));
+      const view = await page.run(() => {
+        const v = document.querySelector('.scan-view').getBoundingClientRect();
+        document.querySelector('.shutter').click();
+        setTimeout(() => (window.__at = [100, 100]), 450);
+        return { w: v.width, h: v.height };
+      });
+      const kept = await page.waitFor(
+        async () => {
+          const img = document.querySelector('.scan-still');
+          if (!img?.naturalWidth) return null;
+          const c = document.createElement('canvas');
+          c.width = img.naturalWidth;
+          c.height = img.naturalHeight;
+          const g = c.getContext('2d');
+          g.drawImage(img, 0, 0);
+          const px = g.getImageData(0, 0, c.width, c.height).data;
+          let [x0, x1, y0, y1] = [1, 0, 1, 0];
+          for (let y = 0; y < c.height; y += 4) {
+            for (let x = 0; x < c.width; x += 4) {
+              const i = (y * c.width + x) * 4;
+              if (px[i] > 200 && px[i + 1] < 80) [x0, x1, y0, y1] = [Math.min(x0, x / c.width), Math.max(x1, x / c.width), Math.min(y0, y / c.height), Math.max(y1, y / c.height)];
+            }
+          }
+          return { aspect: c.width / c.height, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, photos: window.__photos };
+        },
+        { what: 'the picture' },
+      );
+      assert.ok(Math.abs(kept.aspect / (view.w / view.h) - 1) < 0.02, `all of what was on screen, and no more: ${JSON.stringify({ kept, view })}`);
+      assert.ok(Math.abs(kept.cx - 0.5) < 0.02 && Math.abs(kept.cy - 0.5) < 0.02, `the square is where it was: ${JSON.stringify(kept)}`);
+      assert.equal(kept.photos, 0, 'no second photo is asked of the camera');
+
+      // A wide screen (an unfolded phone, a tablet) shows more table, and must not shrink the card that is read.
+      const wide = await page.run(async () => {
+        const { cropTo } = await import('/src/pages/scan/SnapScan.tsx');
+        const c = document.createElement('canvas');
+        c.width = 2560;
+        c.height = 1920;
+        const { canvas, guide } = cropTo(c, { x: 0, y: 200, w: 2560, h: 1500 }, { x: 850, y: 350, w: 860, h: 1201 });
+        return { w: canvas.width, h: canvas.height, guide: guide.w };
+      });
+      assert.deepEqual(wide, { w: 2560, h: 1500, guide: 860 });
+    },
+  },
 ];

@@ -23,6 +23,7 @@
  * body text ≈15–20 px.
  */
 import type { Catalog, CatalogCard, CatalogSet } from '../data/types';
+import { atOnce } from './breathe';
 import type {
   Box,
   DexObservation,
@@ -92,6 +93,14 @@ export interface ScanIndexOptions {
 
 /** Build the scan index. O(cards); ~100 ms for the full 21k-card catalog. */
 export function buildScanIndex(catalog: Catalog, opts: ScanIndexOptions = {}): ScanIndex {
+  return atOnce(scanIndexSteps(catalog, opts));
+}
+
+/** Entries handled between two places where building the index may pause. */
+const INDEX_STEP = 400;
+
+/** `buildScanIndex` in steps, for a caller that must not hold up the page (see breathe.ts). */
+export function* scanIndexSteps(catalog: Catalog, opts: ScanIndexOptions = {}): Generator<void, ScanIndex> {
   const setById = new Map<string, CatalogSet>();
   for (const s of catalog.sets) setById.set(s.id, s);
 
@@ -115,7 +124,9 @@ export function buildScanIndex(catalog: Catalog, opts: ScanIndexOptions = {}): S
   const cardsByDex = new Map<number, CatalogCard[]>();
   const normNameById = new Map<string, string>();
   const rec = (c: CatalogCard) => setRecency.get(c.set) ?? 0;
+  let done = 0;
   for (const c of catalog.cards) {
+    if (++done % INDEX_STEP === 0) yield;
     cardBySetNum.set(`${c.set}|${canonicalNum(c.num)}`, c);
     const n = normalizeName(c.name);
     normNameById.set(c.id, n);
@@ -130,11 +141,13 @@ export function buildScanIndex(catalog: Catalog, opts: ScanIndexOptions = {}): S
   const namesByBase = new Map<string, number[]>();
   const trigramIndex = new Map<string, number[]>();
   let maxNameWords = 1;
-  names.forEach((n, id) => {
+  for (let id = 0; id < names.length; id++) {
+    const n = names[id];
+    if (id % INDEX_STEP === 0) yield;
     push(namesByBase, baseName(n), id);
     for (const g of new Set(trigrams(n))) push(trigramIndex, g, id);
     maxNameWords = Math.max(maxNameWords, n.split(' ').length);
-  });
+  }
 
   return {
     catalog,

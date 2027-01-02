@@ -4,7 +4,7 @@
  *
  *   node scripts/mtg-scan-bench.mjs                 # every sampled card, both conditions
  *   node scripts/mtg-scan-bench.mjs --limit 10      # the first 10 of each era
- *   node scripts/mtg-scan-bench.mjs --only photo    # one condition: clean | photo
+ *   node scripts/mtg-scan-bench.mjs --only photo    # one condition: clean | photo | hand | real
  *   node scripts/mtg-scan-bench.mjs --verbose       # one line per card that is not first
  *   node scripts/mtg-scan-bench.mjs --set           # as if the user had chosen the card's set before scanning
  *   node scripts/mtg-scan-bench.mjs --old           # the text of the whole picture, as the live camera reads it
@@ -18,7 +18,8 @@
  * Images (Scryfall "large", 672×936) are downloaded once into scripts/.cache/mtg-scan/.
  *
  * "clean" is the scan in a plain frame; "photo" the same card tilted, blurred, dimmed, with glare and
- * noise. Neither is a phone photo: the text engine here is Tesseract, the phone's is ML Kit. Real photos go
+ * noise; "hand" is how a card really sits in the guide: 80 to 100 % of its size, off the middle, turned and
+ * leaning away, over a table whose edge runs behind it. None is a phone photo: the text engine here is Tesseract, the phone's is ML Kit. Real photos go
  * into scripts/.cache/mtg-real/ as <set>-<number>[_anything].jpg and are read as well when there are any.
  */
 import fs from 'node:fs';
@@ -109,8 +110,82 @@ function rng(seed) {
   };
 }
 
+/** The card held by hand: its corners fall where a leaning camera puts them (kept beside the picture as truth). */
+async function handFrame(row) {
+  const out = path.join(DIR, `${fileOf(row.id)}.hand.v1.jpg`);
+  if (fs.existsSync(out)) return out;
+  const { quadMap } = await load('src/scanner/outline.ts');
+  const r = rng(`hand ${row.id}`);
+  const size = 0.8 + r() * 0.2;
+  const turn = ((r() - 0.5) * 8 * Math.PI) / 180;
+  const cx = GUIDE.x + GUIDE.w * (0.5 + (r() - 0.5) * 0.1);
+  const cy = GUIDE.y + GUIDE.h * (0.5 + (r() - 0.5) * 0.1);
+  const lean = (r() - 0.5) * 0.16; // the top this much narrower than the bottom, or wider
+  const side = (r() - 0.5) * 0.06;
+  const short = 1 - r() * 0.04;
+  const corner = (u, v) => {
+    const x = u * GUIDE.w * size * 0.5 * (1 + lean * 0.5 * v);
+    const y = v * GUIDE.h * size * 0.5 * short * (1 + side * 0.5 * u);
+    return { x: cx + x * Math.cos(turn) - y * Math.sin(turn), y: cy + x * Math.sin(turn) + y * Math.cos(turn) };
+  };
+  const quad = [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)];
+  const src = await sharp(await image(row)).resize(GUIDE.w, GUIDE.h, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+  // A light table whose edge runs behind the card, and something dark below it; or the other way round.
+  const shades = r() < 0.5 ? [150 + r() * 60, 20 + r() * 25] : [30 + r() * 40, 140 + r() * 60];
+  const edgeY = FRAME_H * (0.15 + r() * 0.75);
+  const edgeSlope = (r() - 0.5) * 0.4;
+  // For every pixel of the frame, where on the card it falls: the inverse of the map from card to frame.
+  const inv = inverse(quadMap(quad));
+  const px = Buffer.alloc(FRAME_W * FRAME_H * 3);
+  const dim = 0.72 + r() * 0.26;
+  const gx = r() * FRAME_W;
+  const gy = r() * FRAME_H;
+  for (let y = 0; y < FRAME_H; y++) {
+    for (let x = 0; x < FRAME_W; x++) {
+      const { u, v } = inv(x + 0.5, y + 0.5);
+      const o = (y * FRAME_W + x) * 3;
+      const glare = 50 * Math.max(0, 1 - Math.hypot(x - gx, y - gy) / 700);
+      const du = Math.min(u, 1 - u) * 63;
+      const dv = Math.min(v, 1 - v) * 88;
+      const inside = du > 0 && dv > 0 && !(du < 3 && dv < 3 && Math.hypot(3 - du, 3 - dv) > 3);
+      const shade = shades[y > edgeY + edgeSlope * (x - FRAME_W / 2) ? 1 : 0];
+      for (let c = 0; c < 3; c++) {
+        const val = inside ? src[(Math.min(GUIDE.h - 1, Math.floor(v * GUIDE.h)) * GUIDE.w + Math.min(GUIDE.w - 1, Math.floor(u * GUIDE.w))) * 3 + c] : shade;
+        px[o + c] = Math.max(0, Math.min(255, val * dim + glare));
+      }
+    }
+  }
+  const soft = await sharp(px, { raw: { width: FRAME_W, height: FRAME_H, channels: 3 } }).blur(1.1 + r() * 0.9).raw().toBuffer();
+  for (let i = 0; i < soft.length; i++) soft[i] = Math.max(0, Math.min(255, soft[i] + (r() + r() - 1) * 14));
+  fs.writeFileSync(out.replace(/jpg$/, 'json'), JSON.stringify(quad));
+  await sharp(soft, { raw: { width: FRAME_W, height: FRAME_H, channels: 3 } }).jpeg({ quality: 86 }).toFile(out);
+  return out;
+}
+
+/** The inverse of a projective map given by its values at the unit square. */
+function inverse(map) {
+  // Recover the 3×3 matrix from four points, then invert it.
+  const [a, b, c, d] = [map(0, 0), map(1, 0), map(1, 1), map(0, 1)];
+  const sx = a.x - b.x + c.x - d.x;
+  const sy = a.y - b.y + c.y - d.y;
+  const det = (b.x - c.x) * (d.y - c.y) - (d.x - c.x) * (b.y - c.y);
+  const g = (sx * (d.y - c.y) - (d.x - c.x) * sy) / det;
+  const h = ((b.x - c.x) * sy - sx * (b.y - c.y)) / det;
+  const m = [b.x - a.x + g * b.x, d.x - a.x + h * d.x, a.x, b.y - a.y + g * b.y, d.y - a.y + h * d.y, a.y, g, h, 1];
+  const i = [
+    m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
+    m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5],
+    m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3],
+  ];
+  return (x, y) => {
+    const w = i[6] * x + i[7] * y + i[8];
+    return { u: (i[0] * x + i[1] * y + i[2]) / w, v: (i[3] * x + i[4] * y + i[5]) / w };
+  };
+}
+
 /** The frame the app would read, as a JPEG file. */
 async function frame(row, condition) {
+  if (condition === 'hand') return handFrame(row);
   const out = path.join(DIR, `${fileOf(row.id)}.${condition}.v1.jpg`);
   if (fs.existsSync(out)) return out;
   const src = await image(row);
@@ -228,7 +303,7 @@ async function run(row, condition, file, guide) {
   results.push({ row, condition, rank, named, stamped, confident: !!c?.confident, ms });
   if (VERBOSE && rank !== 0) console.log(`${condition} ${row.group} ${ERAS[row.era]}: ${row.id} "${row.name}" → ${c ? `${c.card.id} "${c.card.name}"${c.confident ? ' SURE' : ''} [${c.evidence.join('; ')}] right one ${rank < 0 ? 'not offered' : `is #${rank + 1}`}` : 'nothing'}`);
 }
-for (const condition of ['clean', 'photo']) {
+for (const condition of ['clean', 'photo', 'hand']) {
   if (ONLY && ONLY !== condition) continue;
   const taken = [0, 0, 0, 0];
   const todo = rows.filter((row) => taken[row.era]++ < LIMIT);
@@ -252,7 +327,7 @@ await vite.close();
 
 if (unread) console.log(`${unread} sheets wait for ML Kit: run scripts/mlkit-sheets.mjs, then this again`);
 const pct = (n, d) => (d ? `${Math.round((100 * n) / d)}%` : '-');
-for (const condition of ['clean', 'photo', 'real']) {
+for (const condition of ['clean', 'photo', 'hand', 'real']) {
   for (const group of ['tuning', 'held-out', 'real']) {
     const table = {};
     for (let e = 0; e <= ERAS.length; e++) {
