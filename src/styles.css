@@ -1766,6 +1766,49 @@ img.img-hidden {
   box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35);
   pointer-events: none;
 }
+.snap-guide.taken {
+  border-color: var(--ok);
+}
+/* On a panel of its own: the card behind it is full of print. */
+.snap-sign {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 24px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.78);
+}
+.snap-got-it {
+  font-size: 22px;
+  font-weight: 700;
+}
+/* The blink of a shutter, at the press. */
+.snap-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+  animation: snap-flash 0.22s ease-out;
+}
+@keyframes snap-flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .snap-flash {
+    animation: none;
+  }
+}
+.scan-bottom.waiting > :not(.shutter-row) {
+  opacity: 0.4;
+}
 .shutter-row {
   display: flex;
   justify-content: center;

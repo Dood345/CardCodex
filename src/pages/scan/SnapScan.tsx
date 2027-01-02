@@ -4,6 +4,10 @@
  * still reader, whose match list is the way to add the card. Nothing is read
  * live here: the choice is made from one sharp picture, like a binder page.
  *
+ * The press must be seen to have worked, and that the phone may move from then
+ * on. So the view stops at once, blinks, and says so; and this screen stays as
+ * it is until the card has been read, with nothing moved or gone dark.
+ *
  * The picture is the preview itself, not a photo asked of the camera
  * afterwards (ImageCapture.takePhoto, which binder pages use). That photo came
  * a moment later, when the hand had moved and the lens was focusing again, so
@@ -22,7 +26,7 @@ import {
 } from '@/scanner';
 import { sampleRgba } from '@/scanner/grid';
 import { sharpness } from '@/scanner/guidance';
-import { CameraIcon, CloseIcon } from '@/ui/icons';
+import { CameraIcon, CheckIcon, CloseIcon } from '@/ui/icons';
 import { BLANK_POSTER, CameraPlaceholder } from './shared';
 
 type IconComponent = ComponentType<{ size?: number; className?: string }>;
@@ -88,12 +92,11 @@ function nextFrame(video: HTMLVideoElement): Promise<void> {
   });
 }
 
-/** The sharpest of the few frames from now on, as a canvas of its own: a tap shakes the phone for an instant. */
-async function sharpestFrame(video: HTMLVideoElement, guide: Box): Promise<HTMLCanvasElement> {
+/** Puts the sharpest of the few frames from now on into `best`, the first of them before it returns: a tap shakes the phone for an instant. */
+async function sharpestFrame(video: HTMLVideoElement, guide: Box, best: HTMLCanvasElement): Promise<void> {
   const until = performance.now() + BURST_MS;
   const k = Math.min(1, PREVIEW_MAX_WIDTH / video.videoWidth);
   const g = { x: (guide.x + BURST_REGION.x * guide.w) * k, y: (guide.y + BURST_REGION.y * guide.h) * k, w: BURST_REGION.w * guide.w * k, h: BURST_REGION.h * guide.h * k };
-  const best = document.createElement('canvas');
   let bestScore = -1;
   for (let i = 0; i < BURST; i++) {
     const frame = grabFrame(video, PREVIEW_MAX_WIDTH);
@@ -108,13 +111,13 @@ async function sharpestFrame(video: HTMLVideoElement, guide: Box): Promise<HTMLC
     await nextFrame(video);
     if (!video.videoWidth) break; // the camera was closed meanwhile
   }
-  return best;
 }
 
 export function SnapScan({
   cardAspect,
   Icon,
   onCaptured,
+  reading,
   onFile,
   onExit,
   overlay,
@@ -122,7 +125,10 @@ export function SnapScan({
 }: {
   cardAspect: number;
   Icon?: IconComponent;
-  onCaptured: (capture: SnapCapture) => void;
+  /** Settles when the card has been read, or could not be. */
+  onCaptured: (capture: SnapCapture) => Promise<void>;
+  /** The picture being read (its address), while one is. */
+  reading?: string;
   /** "Photo": pick one from the gallery instead. */
   onFile: () => void;
   onExit: () => void;
@@ -134,12 +140,31 @@ export function SnapScan({
   const videoRef = useRef<HTMLVideoElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const capturingRef = useRef(false);
+  const frozenRef = useRef<HTMLCanvasElement>(null);
+  /** Counts the presses; 0 while none is being worked on. */
+  const pressRef = useRef(0);
+  const pressesRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const [videoSize, setVideoSize] = useState({ w: 0, h: 0 });
   const [viewSize, setViewSize] = useState({ w: 0, h: 0 });
-  const [capturing, setCapturing] = useState(false);
+  /** From the press until its card has been read: the picture on `frozenRef` covers the camera. */
+  const [taken, setTaken] = useState(false);
+  const frozen = taken || !!reading;
+
+  /** The camera rests while a card is read, which then goes faster; another number here opens it again. */
+  const [opening, setOpening] = useState(0);
+  const release = () => {
+    pressRef.current = 0;
+    setTaken(false);
+    if (!streamRef.current) setOpening((n) => n + 1);
+  };
+  // Back, or ×, while the card was being read: the camera again.
+  const wasReading = useRef(false);
+  useEffect(() => {
+    if (wasReading.current && !reading) release();
+    wasReading.current = !!reading;
+  }, [reading]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -172,7 +197,7 @@ export function SnapScan({
       stopCamera(streamRef.current);
       streamRef.current = null;
     };
-  }, []);
+  }, [opening]);
 
   useEffect(() => {
     const el = viewRef.current;
@@ -193,18 +218,22 @@ export function SnapScan({
 
   async function capture() {
     const video = videoRef.current;
-    if (!video || !video.videoWidth || !guide || !visible || capturingRef.current) return;
-    capturingRef.current = true;
-    setCapturing(true);
+    const source = frozenRef.current;
+    if (!video || !video.videoWidth || !source || !guide || !visible || frozen || pressRef.current) return;
+    const press = ++pressesRef.current;
+    pressRef.current = press;
     try {
-      const source = await sharpestFrame(video, guide);
+      const sharpest = sharpestFrame(video, guide, source);
+      setTaken(true);
+      await sharpest;
       if (!streamRef.current) return; // left the screen meanwhile
+      stopCamera(streamRef.current);
+      streamRef.current = null;
       const k = source.width / videoSize.w;
       const scaled = (b: Box): Box => ({ x: b.x * k, y: b.y * k, w: b.w * k, h: b.h * k });
-      onCaptured({ source, visible: scaled(visible), guide: scaled(guide) });
+      await onCaptured({ source, visible: scaled(visible), guide: scaled(guide) });
     } finally {
-      capturingRef.current = false;
-      setCapturing(false);
+      if (pressRef.current === press) release();
     }
   }
 
@@ -212,12 +241,25 @@ export function SnapScan({
     <div className="scan-page">
       <div className="scan-view" ref={viewRef}>
         <video ref={videoRef} className={`scan-video${live ? '' : ' hidden'}`} poster={BLANK_POSTER} playsInline muted autoPlay />
-        {!live && <CameraPlaceholder Icon={Icon} text={error ?? 'Starting camera…'} live={!error} />}
-        {guideEl && live && <div className="snap-guide" style={{ left: guideEl.x, top: guideEl.y, width: guideEl.w, height: guideEl.h }} />}
+        <canvas ref={frozenRef} className="scan-video" data-snap-frozen hidden={!taken} />
+        {/* Loaded under the frozen picture too: the page that shows the match then has it at once. */}
+        {reading && <img src={reading} alt="" className="scan-video" hidden={taken} />}
+        {!live && !frozen && <CameraPlaceholder Icon={Icon} text={error ?? 'Starting camera…'} live={!error} />}
+        {guideEl && live && <div className={`snap-guide${frozen ? ' taken' : ''}`} style={{ left: guideEl.x, top: guideEl.y, width: guideEl.w, height: guideEl.h }} />}
+        {taken && <div className="snap-flash" />}
+        {frozen && (
+          <div className="scan-busy" role="status" data-snap-taken>
+            <div className="snap-sign">
+              <div className="spinner-ring" />
+              <div className="snap-got-it">Got it</div>
+              <div>You can move the phone</div>
+            </div>
+          </div>
+        )}
         <div className="scan-hud">
           <span className="scan-status">
-            <span className={`scan-dot${live ? ' live' : ''}`} />
-            {error ? error : 'Snap a card'}
+            <span className={`scan-dot${live || frozen ? ' live' : ''}`} />
+            {frozen ? 'Reading the card…' : error ? error : 'Snap a card'}
           </span>
           <span className="btn-row">
             <button type="button" className="btn ghost" style={{ color: '#fff' }} onClick={onFile}>
@@ -230,7 +272,8 @@ export function SnapScan({
         </div>
         {overlay}
       </div>
-      <div className="scan-bottom">
+      {/* Left in place, out of reach, while the card is read: the picture above it must not move. */}
+      <div className={`scan-bottom${frozen ? ' waiting' : ''}`} inert={frozen}>
         {children}
         <div className="hint">
           {error ? (
@@ -246,8 +289,8 @@ export function SnapScan({
           )}
         </div>
         <div className="shutter-row">
-          <button type="button" className="shutter" aria-label="Take the photo" disabled={!live || capturing || !!error} onClick={() => void capture()}>
-            <CameraIcon size={26} />
+          <button type="button" className="shutter" aria-label="Take the photo" disabled={!live || frozen || !!error} onClick={() => void capture()}>
+            {frozen ? <CheckIcon size={30} /> : <CameraIcon size={26} />}
           </button>
         </div>
       </div>
